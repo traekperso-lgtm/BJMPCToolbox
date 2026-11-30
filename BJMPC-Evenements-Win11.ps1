@@ -379,6 +379,10 @@ function ConvertTo-EventFinding {
             } elseif ([string]$svc.StartType -ne 'Automatic') {
                 $kind = 'advice'; $fix = ''; $sev = 1
                 $advice = 'Ce service ne démarre qu''à la demande : il est normal qu''il soit arrêté. S''il échoue à chaque fois, mettre à jour ou réinstaller le logiciel auquel il appartient.'
+            } elseif ($State.ContainsKey('echec:r:svc|' + [string]$G.Sub) -and ((Get-Date) - [datetime]$State['echec:r:svc|' + [string]$G.Sub]).TotalDays -le 60) {
+                # Une relance a déjà été tentée et le service a refusé de démarrer : la reproposer ne servirait à rien.
+                $kind = 'advice'; $fix = ''; $sev = 2
+                $advice = ('Relance déjà tentée le {0:dd/MM} : le service refuse de démarrer. Mettre à jour, réinstaller ou désinstaller le logiciel auquel il appartient ; si c''est un service de Windows, Réparer Windows > DISM puis SFC.' -f [datetime]$State['echec:r:svc|' + [string]$G.Sub])
             } elseif ($G.Sub -match '(?i)audio') { $fix = 'audio_restart' }
             elseif ($G.Sub -match '(?i)spoul|spool') { $fix = 'print_queue' }
         }
@@ -495,16 +499,22 @@ function Get-EventFindings {
 # ---------------------------------------------------------------- Réparations
 function Start-EventService {
     # Relance un service signalé comme arrêté, seulement s'il est en démarrage automatique.
+    # Rend $false uniquement quand le service a REFUSÉ de démarrer : ce constat ne doit pas être noté « réparé ».
     param([string]$Name)
-    if (-not $Name) { return }
+    if (-not $Name) { return $true }
     $svc = @(Get-Service -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -eq $Name -or $_.Name -eq $Name }) | Select-Object -First 1
-    if (-not $svc) { Write-Log "Service introuvable (logiciel désinstallé depuis ?) : $Name" 'WARN'; return }
-    if ([string]$svc.Status -eq 'Running') { Write-Log "Service déjà reparti : $($svc.DisplayName)" 'OK'; return }
-    if ([string]$svc.StartType -ne 'Automatic') { Write-Log "Service en démarrage « $($svc.StartType) » : il est normal qu'il soit arrêté ($($svc.DisplayName))"; return }
+    if (-not $svc) { Write-Log "Service introuvable (logiciel désinstallé depuis ?) : $Name" 'WARN'; return $true }
+    if ([string]$svc.Status -eq 'Running') { Write-Log "Service déjà reparti : $($svc.DisplayName)" 'OK'; return $true }
+    if ([string]$svc.StartType -ne 'Automatic') { Write-Log "Service en démarrage « $($svc.StartType) » : il est normal qu'il soit arrêté ($($svc.DisplayName))"; return $true }
     try {
         Start-Service -Name $svc.Name -ErrorAction Stop
         Write-Log "Service relancé : $($svc.DisplayName)" 'OK'
-    } catch { Write-Log "Le service $($svc.DisplayName) refuse de démarrer : $($_.Exception.Message)" 'WARN' }
+        return $true
+    } catch {
+        Write-Log "Le service $($svc.DisplayName) refuse de démarrer : $($_.Exception.Message)" 'WARN'
+        Write-Log "Le relancer ne suffira pas : c'est le logiciel auquel il appartient qu'il faut mettre à jour, réinstaller ou désinstaller. Ce constat ne sera plus proposé en réparation." 'WARN'
+        return $false
+    }
 }
 
 function Repair-PerfCounters {
@@ -525,7 +535,7 @@ function Invoke-EventFix {
     if ($Live) { Write-Log '=== Réparation automatique (surveillance en direct) ===' } else { Write-Log ("=== Réparation de {0} constat(s) : {1} action(s) ===" -f $todo.Count, $fixes.Count) }
     $heavy = @($fixes | Where-Object { -not $Script:EvtFixes[$_].Safe })
     if ($heavy.Count -gt 0 -and (Get-Command New-RestorePoint -ErrorAction SilentlyContinue)) { New-RestorePoint }
-    $ok = @(); $bad = @(); $doneFix = @()
+    $ok = @(); $bad = @(); $doneFix = @(); $svcRefused = @()
     foreach ($f in $fixes) {
         $label = [string]$Script:EvtFixes[$f].Label
         Write-Host ''
@@ -539,7 +549,7 @@ function Invoke-EventFix {
             }
             if ($fn -and -not (Get-Command $fn -ErrorAction SilentlyContinue)) { throw "fonction $fn indisponible (moteurs Maintenance et Outils non chargés)" }
             switch ($f) {
-                'svc_start'    { foreach ($s in @($todo | Where-Object { [string]$_.F -eq 'svc_start' } | ForEach-Object { [string]$_.S } | Sort-Object -Unique)) { Start-EventService $s } }
+                'svc_start'    { foreach ($s in @($todo | Where-Object { [string]$_.F -eq 'svc_start' } | ForEach-Object { [string]$_.S } | Sort-Object -Unique)) { if (-not (Start-EventService $s)) { $svcRefused += $s } } }
                 'perf_rebuild' { Repair-PerfCounters }
                 'sfc_dism'     { Invoke-DISM; Invoke-SFC }
                 default        { & $fn }
@@ -550,7 +560,13 @@ function Invoke-EventFix {
     # On note la date : à la prochaine analyse, ces constats seront marqués « réparé » ou « revenu ».
     $state = Get-EventFixState
     $now = Get-Date
-    foreach ($it in $todo) { if ($doneFix -contains [string]$it.F -and $it.K) { $state[[string]$it.K] = $now } }
+    foreach ($it in $todo) {
+        if (-not $it.K -or $doneFix -notcontains [string]$it.F) { continue }
+        if ([string]$it.F -eq 'svc_start' -and $svcRefused -contains [string]$it.S) {
+            # Le service a refusé de démarrer : on retient l'échec (clé « echec: ») au lieu de noter une réparation.
+            $state['echec:' + [string]$it.K] = $now; [void]$state.Remove([string]$it.K)
+        } else { $state[[string]$it.K] = $now; [void]$state.Remove('echec:' + [string]$it.K) }
+    }
     Save-EventFixState $state
     Write-Host ''
     Write-Log ("Réparations terminées : {0} faite(s), {1} en échec. Les anciennes erreurs restent dans le journal de Windows : relancez l'analyse plus tard pour voir si elles reviennent." -f $ok.Count, $bad.Count) 'OK'

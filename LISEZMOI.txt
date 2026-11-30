@@ -1,5 +1,26 @@
-﻿BJMPC Toolbox 3.1.1 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.1.2 - interface graphique (Windows 11)
 =====================================================
+
+NOUVEAUTES 3.1.2 (revision : corrections tirees des journaux d'utilisation reelle)
+  - Boutons "Tout cocher" / "Tout decocher" qui ne faisaient rien : mises a jour de pilotes, appareils absents,
+    imprimantes, retour aux valeurs de Windows 11, doublons de photos. Cause : Windows PowerShell 5.1 refuse
+    @(...) sur une liste List[object] ("Les types des arguments ne correspondent pas").
+  - Surveillance en direct, "Reparer tout de suite" : meme cause. La reparation automatique ne partait jamais
+    et l'erreur se repetait dix fois par seconde dans Toolbox_erreurs.log (673 erreurs en 4 minutes relevees).
+    La file d'attente est maintenant videe avant d'etre traitee : une erreur ne peut plus tourner en boucle.
+  - Reparation automatique, service arrete : un service qui REFUSE de demarrer (XBOX Input Service, par exemple)
+    n'est plus note "repare" ni repropose a chaque analyse. L'echec est retenu 60 jours ; le constat devient un
+    conseil (mettre a jour, reinstaller ou desinstaller le logiciel auquel il appartient).
+  - Stockage, pilote NVMe natif : sur un PC dont les SSD NVMe sont derriere un controleur Intel VMD ou RAID, le
+    refus affichait "Aucun SSD NVMe detecte". Le motif exact est maintenant donne (controleur RAID ou Intel VMD :
+    bascule refusee, le PC pourrait ne plus demarrer). La bascule reste refusee, comme avant.
+  - Verif.bat : le test du rapport d'intervention echouait a tort ("acces refuse") sur un PC ou la Toolbox avait
+    deja tourne, car C:\BJMPC-Logs est reserve aux administrateurs et Verif se lance sans eux. Le rapport d'essai
+    est maintenant ecrit dans le dossier temporaire.
+  - Tests automatiques : une regle interdit desormais tout @(...) applique a une List[object] ; un scenario
+    couvre le service qui refuse de demarrer.
+  - Publication : chaque version publie maintenant une "Release" GitHub avec l'installateur
+    BJMPC-Toolbox-<version>-Setup.exe et l'archive portable, signes ou non (voir la page de la release).
 
 NOUVEAUTES 3.1.1
   - Carte NVIDIA : "Desactiver Display Container LS" (propose par l'analyse). NVIDIA App et les jeux

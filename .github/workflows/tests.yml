@@ -100,7 +100,8 @@ jobs:
           }
           & $iscc @a installer/BJMPC-Toolbox.iss
           if ($LASTEXITCODE -ne 0) { throw "ISCC : code $LASTEXITCODE" }
-          Copy-Item certificat/* installer-out/
+          # Le kit du certificat n'a de sens qu'avec des fichiers signés.
+          if ('${{ steps.sign.outputs.signe }}' -eq 'true') { Copy-Item certificat/* installer-out/ }
           Compress-Archive -Path staging/* -DestinationPath "installer-out/BJMPC-Toolbox-v${{ steps.ver.outputs.version }}-portable.zip"
           Get-ChildItem installer-out | Format-Table Name, Length
 
@@ -119,19 +120,43 @@ jobs:
           name: BJMPC-Toolbox-Setup
           path: installer-out
 
+      # Une release par nouvelle version, signée si le secret BJMPC_CERT_PFX existe, non signée sinon
+      # (les notes le disent clairement et donnent l'empreinte SHA-256 de chaque fichier).
+      - name: Notes de la release
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.new == 'true'
+        shell: pwsh
+        run: |
+          $v = '${{ steps.ver.outputs.version }}'
+          $signe = '${{ steps.sign.outputs.signe }}' -eq 'true'
+          $l = @(
+            'Boîte à outils de maintenance, réparation et optimisation de Windows 11 - BJMPC Informatique.'
+            ''
+            ('**Installation** : lancez `BJMPC-Toolbox-{0}-Setup.exe` (droits administrateur), puis « BJMPC Toolbox » dans le menu Démarrer.' -f $v)
+            ('**Version portable** : décompressez `BJMPC-Toolbox-v{0}-portable.zip`, puis lancez `BJMPC-Toolbox.bat`.' -f $v)
+            ''
+          )
+          if ($signe) {
+            $l += 'Signé « BJMPC Informatique » : pour que Windows reconnaisse l''éditeur, lancez d''abord une fois `Installer-certificat-BJMPC.cmd` (voir `LISEZMOI-certificat.txt`).'
+          } else {
+            $l += '**Cette version n''est pas signée.** Au lancement de l''installateur, Windows SmartScreen affiche « Windows a protégé votre ordinateur » : cliquez sur « Informations complémentaires », puis « Exécuter quand même ». Ne faites cela que pour un fichier téléchargé depuis cette page, ou dont l''empreinte ci-dessous correspond.'
+          }
+          $l += ''
+          $l += '**Empreintes SHA-256**'
+          $l += ''
+          foreach ($f in Get-ChildItem installer-out -File | Where-Object { $_.Extension -in '.exe', '.zip' } | Sort-Object Name) {
+            $l += ('- `{0}` : `{1}`' -f $f.Name, (Get-FileHash $f.FullName -Algorithm SHA256).Hash.ToLower())
+          }
+          $l += ''
+          $l += 'Nouveautés : `LISEZMOI.txt` (inclus dans les deux fichiers), ou le README du dépôt.'
+          [IO.File]::WriteAllText((Join-Path $PWD 'notes-release.md'), ($l -join "`n"), (New-Object Text.UTF8Encoding($false)))
+          Get-Content notes-release.md
+
       - name: Release GitHub
-        if: github.ref == 'refs/heads/main' && steps.ver.outputs.new == 'true' && steps.sign.outputs.signe == 'true'
+        if: github.ref == 'refs/heads/main' && steps.ver.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: BJMPC Toolbox v${{ steps.ver.outputs.version }}
           files: installer-out/*
-          body: |
-            Boîte à outils de maintenance, réparation et optimisation de Windows 11 - BJMPC Informatique.
-
-            **Installation** : lancez `BJMPC-Toolbox-${{ steps.ver.outputs.version }}-Setup.exe` (droits administrateur),
-            puis « BJMPC Toolbox » dans le menu Démarrer. Version portable : le zip, puis `BJMPC-Toolbox.bat`.
-
-            Signé « BJMPC Informatique » : pour que Windows reconnaisse l'éditeur, lancez d'abord une fois
-            `Installer-certificat-BJMPC.cmd` (voir `LISEZMOI-certificat.txt`).
+          body_path: notes-release.md

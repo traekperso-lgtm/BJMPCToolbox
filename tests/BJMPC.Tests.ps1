@@ -77,6 +77,30 @@ Describe 'Observateur d''événements : classement' {
         $code = "`$g = @{ Key = '$P|$Id|'; Provider = '$P'; Id = $Id; Sub = ''; Log = 'x'; Count = 1; Last = (Get-Date); Level = $L; Sample = 's'; Path = '' }; (ConvertTo-EventFinding `$g @{}).Rule"
         (Invoke-Engine 'evt' $code).Out | Should -Contain $Expect
     }
+
+    It 'Un service qui a refusé de démarrer n''est plus proposé en réparation, et n''est pas noté « réparé »' {
+        $r = Invoke-Engine 'evt' @'
+$Script:LogFile = Join-Path $env:TEMP 'bjmpc-test-evt.log'
+$Script:EvtStateFile = Join-Path $env:TEMP ('bjmpc-test-evt-' + [guid]::NewGuid().ToString('N') + '.json')
+# Service fictif : automatique, arrêté, et dont le démarrage échoue toujours.
+function Get-EventServiceInfo { param([string]$Name) [pscustomobject]@{ Status = 'Stopped'; StartType = 'Automatic'; DisplayName = $Name; Name = $Name } }
+function Get-Service { [pscustomobject]@{ Status = 'Stopped'; StartType = 'Automatic'; DisplayName = 'Service Essai BJMPC'; Name = 'BjmpcEssai' } }
+function Start-Service { param($Name, $ErrorAction) throw 'refus simulé' }
+$g = @{ Key = 'Service Control Manager|7034|Service Essai BJMPC'; Provider = 'Service Control Manager'; Id = 7034; Sub = 'Service Essai BJMPC'; Log = 'System'; Count = 3; Last = (Get-Date).AddHours(-1); Level = 2; Sample = 's'; Path = '' }
+$avant = ConvertTo-EventFinding $g (Get-EventFixState)
+Invoke-EventFix -Items @(@{ K = $avant.Key; F = $avant.Fix; S = $avant.Sub })
+$etat = Get-EventFixState
+$apres = ConvertTo-EventFinding $g $etat
+Remove-Item -LiteralPath $Script:EvtStateFile -Force -ErrorAction SilentlyContinue
+$Sync.Result = @{ Avant = $avant.Kind + '/' + $avant.Fix; Apres = $apres.Kind + '/' + $apres.Fix; Statut = [string]$apres.Status; NoteRepare = $etat.ContainsKey($avant.Key); NoteEchec = $etat.ContainsKey('echec:' + $avant.Key) }
+'@
+        $r.Errors | Should -BeNullOrEmpty
+        $r.Result.Avant | Should -Be 'fix/svc_start'
+        $r.Result.Apres | Should -Be 'advice/'
+        $r.Result.Statut | Should -Be ''
+        $r.Result.NoteRepare | Should -BeFalse
+        $r.Result.NoteEchec | Should -BeTrue
+    }
 }
 
 Describe 'Doublons de photos' {
@@ -360,5 +384,48 @@ Describe 'Analyse statique' {
             Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('5.1') } } }
         $all = foreach ($f in Get-ChildItem (Join-Path (Split-Path -Parent $PSScriptRoot) '*.ps1')) { Invoke-ScriptAnalyzer -Path $f.FullName -Settings $settings }
         ($all | ForEach-Object { '{0}:{1} {2}' -f $_.ScriptName, $_.Line, $_.Message }) | Should -BeNullOrEmpty
+    }
+
+    It 'Aucun @(...) appliqué directement à une List[object]' {
+        # Windows PowerShell 5.1 lève « Les types des arguments ne correspondent pas » sur @(<List[object]>) : le bouton
+        # ou la fonction concernés ne font alors plus rien (vu en 3.1.1 : « Tout cocher », réparation automatique en direct).
+        # Écrire $liste.ToArray(), ou passer par un pipeline.
+        $bad = @()
+        $listRx = 'System\.Collections\.Generic\.List\[object\]'
+        foreach ($f in Get-ChildItem (Join-Path (Split-Path -Parent $PSScriptRoot) '*.ps1')) {
+            $e = $null; $ast = [Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$e)
+            $assigns = @($ast.FindAll({ param($x) $x -is [Management.Automation.Language.AssignmentStatementAst] }, $true))
+            # Variables de script, et tables dont une clé reçoit une List[object] (avec leurs alias : $e = $Script:Evt)
+            $scriptVars = @{}; $keys = @{}; $holders = @{}
+            foreach ($a in $assigns) {
+                $left = $a.Left.Extent.Text
+                if ($a.Right.Extent.Text -match ('^\(?\s*New-Object\s+''?' + $listRx) -and $left -match '^\$script:(\w+)$') { $scriptVars[$Matches[1]] = 1 }
+                foreach ($h in @($a.Right.FindAll({ param($x) $x -is [Management.Automation.Language.HashtableAst] }, $false))) {
+                    foreach ($kv in $h.KeyValuePairs) { if ($kv.Item2.Extent.Text -match $listRx) { $keys[$kv.Item1.Extent.Text] = 1; $holders[$left.TrimStart('$')] = 1 } }
+                }
+            }
+            foreach ($a in $assigns) { if ($holders.ContainsKey($a.Right.Extent.Text.TrimStart('$'))) { $holders[$a.Left.Extent.Text.TrimStart('$')] = 1 } }
+            foreach ($h in @($ast.FindAll({ param($x) $x -is [Management.Automation.Language.ArrayExpressionAst] }, $true))) {
+                $st = @($h.SubExpression.Statements)
+                if ($st.Count -ne 1 -or $st[0] -isnot [Management.Automation.Language.PipelineAst]) { continue }
+                $pe = @($st[0].PipelineElements)
+                if ($pe.Count -ne 1 -or $pe[0] -isnot [Management.Automation.Language.CommandExpressionAst]) { continue }
+                $ex = $pe[0].Expression
+                $hit = $false
+                if ($ex -is [Management.Automation.Language.VariableExpressionAst]) {
+                    $name = [string]$ex.VariablePath.UserPath
+                    if ($name -match '^script:(\w+)$') { $hit = $scriptVars.ContainsKey($Matches[1]) }
+                    else {
+                        # variable locale : affectée à une List[object] dans la même fonction ?
+                        $fn = $h.Parent; while ($fn -and $fn -isnot [Management.Automation.Language.FunctionDefinitionAst]) { $fn = $fn.Parent }
+                        if ($fn) { $hit = [bool]@($fn.FindAll({ param($x) $x -is [Management.Automation.Language.AssignmentStatementAst] }, $true) | Where-Object { $_.Left.Extent.Text -eq ('$' + $name) -and $_.Right.Extent.Text -match $listRx }).Count }
+                    }
+                } elseif ($ex -is [Management.Automation.Language.MemberExpressionAst] -and $ex -isnot [Management.Automation.Language.InvokeMemberExpressionAst]) {
+                    $hit = ($keys.ContainsKey($ex.Member.Extent.Text) -and $holders.ContainsKey($ex.Expression.Extent.Text.TrimStart('$')))
+                }
+                if ($hit) { $bad += ('{0}:{1} {2}' -f $f.Name, $h.Extent.StartLineNumber, $h.Extent.Text) }
+            }
+        }
+        $bad | Should -BeNullOrEmpty
     }
 }

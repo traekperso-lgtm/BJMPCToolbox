@@ -976,7 +976,15 @@ function Get-NvmeState {
     $vendor = @($s.Controllers | Where-Object { $_.Service -and $_.Service -ne 'stornvme' -and $_.Service -ne 'nvmedisk' })
     if ($s.Build -lt 26100) { $s.Reason = 'Windows 11 24H2 ou plus récent requis.' }
     elseif (-not $s.HasDriver) { $s.Reason = 'Le pilote nvmedisk.sys n''existe pas sur cette version de Windows.' }
-    elseif ($s.Controllers.Count -eq 0) { $s.Reason = 'Aucun SSD NVMe détecté.' }
+    elseif ($s.Controllers.Count -eq 0) {
+        # Aucun contrôleur NVMe direct, mais des SSD NVMe peuvent exister derrière un contrôleur RAID ou Intel VMD
+        # (classe PCI 0104) : ce n'est pas « aucun SSD NVMe », et la bascule y est justement dangereuse.
+        $raid = @($pnp | Where-Object { @($_.CompatibleID) -match 'CC_0104' } | ForEach-Object { [string]$_.Service } | Where-Object { $_ } | Select-Object -Unique)
+        $busNvme = 0; try { $busNvme = @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.BusType -eq 'NVMe' }).Count } catch {}
+        if ($s.ScsiNvmeDisks -gt 0 -or $busNvme -gt 0) {
+            $s.Reason = 'Les SSD NVMe sont derrière un contrôleur RAID ou Intel VMD' + $(if ($raid.Count -gt 0) { ' (' + ($raid -join ', ') + ')' } else { '' }) + ' : bascule refusée, le PC pourrait ne plus démarrer.'
+        } else { $s.Reason = 'Aucun SSD NVMe détecté.' }
+    }
     elseif ($vendor.Count -gt 0) { $s.Reason = 'Pilote de fabricant ou RAID/VMD en place (' + (($vendor | ForEach-Object { $_.Service }) -join ', ') + ') : bascule refusée, le PC pourrait ne plus démarrer.' }
     else { $s.Eligible = $true }
     return [pscustomobject]$s

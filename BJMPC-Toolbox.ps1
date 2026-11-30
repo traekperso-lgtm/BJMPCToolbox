@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.1.1'
+$Script:AppVersion = '3.1.2'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -2052,11 +2052,11 @@ function Build-Registry {
     [void]$dbar.Children.Add((New-Btn 'Rétablir les réglages cochés' $dr -Primary))
     $dAll = New-Object Windows.Controls.Button
     $dAll.Content = 'Tout cocher'; $dAll.Style = $Script:Window.FindResource('Btn'); $dAll.Margin = '8,4,0,4'
-    $dAll.Add_Click({ foreach ($x in @($Script:DefChecks)) { $x.Check.IsChecked = $true }; Update-DefaultsHeaders })
+    $dAll.Add_Click({ foreach ($x in $Script:DefChecks.ToArray()) { $x.Check.IsChecked = $true }; Update-DefaultsHeaders })
     [void]$dbar.Children.Add($dAll)
     $dNone = New-Object Windows.Controls.Button
     $dNone.Content = 'Tout décocher'; $dNone.Style = $Script:Window.FindResource('Btn'); $dNone.Margin = '8,4,0,4'
-    $dNone.Add_Click({ foreach ($x in @($Script:DefChecks)) { $x.Check.IsChecked = $false }; Update-DefaultsHeaders })
+    $dNone.Add_Click({ foreach ($x in $Script:DefChecks.ToArray()) { $x.Check.IsChecked = $false }; Update-DefaultsHeaders })
     [void]$dbar.Children.Add($dNone)
     [void]$dbar.Children.Add((New-Btn 'Annuler le dernier rétablissement' $du))
     [void]$d.Body.Children.Add($dbar)
@@ -2137,7 +2137,7 @@ function Build-Photos {
     $d1 = New-Btn 'Chercher les doublons' $dsa -Primary; $d1.Margin = '0,4,0,4'
     [void]$dbar2.Children.Add($d1)
     [void]$dbar2.Children.Add((New-Btn 'Mettre de côté la sélection' $dsm -Primary))
-    [void]$dbar2.Children.Add((New-Btn 'Tout décocher' @{ Fn = { foreach ($x in @($Script:DupChecks)) { $x.Checked = $false }; Show-DupPage $Script:DupPageIndex } }))
+    [void]$dbar2.Children.Add((New-Btn 'Tout décocher' @{ Fn = { foreach ($x in $Script:DupChecks.ToArray()) { $x.Checked = $false }; Show-DupPage $Script:DupPageIndex } }))
     [void]$dc2.Body.Children.Add($dbar2)
     $Script:DupNote = New-Text '' 13 '#C9A227' 'Normal' -Wrap
     $Script:DupNote.Margin = '0,0,0,8'
@@ -2451,8 +2451,11 @@ function Add-LiveEvent {
 function Start-EventAutoFix {
     $e = $Script:Evt
     if ($Script:Run -or $e.AutoPending.Count -eq 0) { return }
-    $lit = ConvertTo-EventItems @($e.AutoPending)
+    # .ToArray() et non @(...) : Windows PowerShell 5.1 lève « Les types des arguments ne correspondent pas » sur
+    # @(<List[object]>). La file est vidée AVANT la conversion : une erreur ne doit jamais se répéter à chaque battement.
+    $items = $e.AutoPending.ToArray()
     $e.AutoPending.Clear()
+    $lit = ConvertTo-EventItems $items
     if (-not $lit) { return }
     Add-Console ''
     Add-Console '▶ Réparation automatique (surveillance en direct)' 'Cyan'
@@ -3872,7 +3875,7 @@ function New-ToggleButton {
     $b.Add_Click({ param($s, $e)
         try {
             $w = [string]$s.Tag[0]; $v = [bool]$s.Tag[1]
-            $lst = @(); if ($w -eq 'up') { $lst = @($Script:UpChecks) } elseif ($w -eq 'ghost') { $lst = @($Script:GhostChecks) } elseif ($w -eq 'prn') { $lst = @($Script:PrnChecks) }
+            $lst = @(); if ($w -eq 'up') { $lst = $Script:UpChecks.ToArray() } elseif ($w -eq 'ghost') { $lst = $Script:GhostChecks.ToArray() } elseif ($w -eq 'prn') { $lst = $Script:PrnChecks.ToArray() }
             foreach ($c in $lst) { if ($c.IsEnabled) { $c.IsChecked = $v } }
         } catch { Add-Console ('  [!]   ' + $_.Exception.Message) 'Yellow' }
     })
@@ -5200,7 +5203,9 @@ function Save-ReportHtml {
     if ($notes) { [void]$sb.Append('<h2>Remarques</h2><p>' + ((& $enc $notes) -replace "`r?`n", '<br>') + '</p>') }
     [void]$sb.Append('<div class="foot">Aucun document, photo ou fichier personnel n''a été supprimé. Chaque modification a été enregistrée et peut être annulée. ' + (& $enc $company) + '</div>')
     [void]$sb.Append('</body></html>')
-    $dir = Join-Path $Script:LogDir 'Rapports'
+    # Auto-test (Verif.bat, lancé sans droits administrateur) : C:\BJMPC-Logs est réservé en écriture aux
+    # administrateurs, le rapport d'essai part donc dans le dossier temporaire.
+    $dir = $(if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') { Join-Path ([IO.Path]::GetTempPath()) 'bjmpc_selftest_rapports' } else { Join-Path $Script:LogDir 'Rapports' })
     New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null
     $file = Join-Path $dir ("Rapport_{0}_{1}.html" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmmss'))
     [IO.File]::WriteAllText($file, $sb.ToString(), (New-Object Text.UTF8Encoding($true)))
