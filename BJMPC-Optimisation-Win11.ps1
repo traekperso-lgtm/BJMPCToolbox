@@ -659,12 +659,36 @@ function Get-NvidiaState {
         LogAgeSec = $(if ($log) { [int]((Get-Date) - $log.LastWriteTime).TotalSeconds } else { $null })
         WritesMBh = $(if (@($svc | Where-Object { $_.Name -eq 'NVDisplay.ContainerLocalSystem' -and $_.Status -eq 'Running' }).Count) { Measure-NvidiaWrites $Seconds } else { 0 })
         OnDemand = (@($svc | Where-Object { $_.Mode -eq 'demand' }).Count -gt 0 -and $Script:Orig.Contains('svc|NVDisplay.ContainerLocalSystem'))
+        DisplayOff = (@($svc | Where-Object { $_.Name -eq 'NVDisplay.ContainerLocalSystem' -and $_.Mode -eq 'disabled' }).Count -gt 0)
     }
     Set-OptResult $st
     if (-not $svc.Count) { Write-Log 'Aucun service NVIDIA sur ce PC.' 'OK'; return }
     Write-Log ("Pilote NVIDIA {0} · écritures de NVDisplay.Container.exe : environ {1} Mo/h · correctif du journal : {2}" -f $(if ($st.Driver) { $st.Driver } else { '?' }), $st.WritesMBh, $(if ($st.LogFix) { 'posé' } else { 'non' })) $(if ($st.WritesMBh -gt 500) { 'WARN' } else { 'OK' })
     foreach ($s in $svc) { Write-Log ("{0} : {1}, démarrage {2}" -f $s.Label, $s.Status, $s.Mode) }
     if ($st.Driver -in '621.14', '621.24' -and -not $st.LogFix) { Write-Log 'Pilote touché par le bogue d''écritures sur le SSD : appliquez « Couper les écritures du journal ».' 'WARN' }
+    if (-not $st.DisplayOff -and @($svc | Where-Object { $_.Name -eq 'NVDisplay.ContainerLocalSystem' }).Count) { Write-Log 'Proposition : « Désactiver NVIDIA Display Container LS ». NVIDIA App et les jeux fonctionnent sans ; seul l''ancien Panneau de configuration NVIDIA en a besoin.' 'INFO' }
+}
+
+function Set-NvidiaDisplayContainer {
+    # Désactive NVIDIA Display Container LS (service + écritures du journal). NVIDIA App et les jeux fonctionnent sans :
+    # le pilote applique lui-même les réglages. Seul l'ancien Panneau de configuration NVIDIA (et l'icône près de l'horloge)
+    # en dépend. -Off : retour au mode de démarrage d'origine, service relancé.
+    param([switch]$Off)
+    $n = 'NVDisplay.ContainerLocalSystem'
+    if (-not (Get-Service -Name $n -ErrorAction SilentlyContinue)) { Write-Log 'Service NVIDIA Display Container LS absent : rien à faire.' 'OK'; return }
+    if ($Off) {
+        $k = "svc|$n"
+        if ($Script:Orig.Contains($k)) { Restore-Record $Script:Orig[$k]; $Script:Orig.Remove($k); Save-Orig }
+        elseif ((Get-SvcMode $n) -eq 'disabled') { & sc.exe config $n start= auto | Out-Null }
+        try { Start-Service -Name $n -ErrorAction Stop; Write-Log ("NVIDIA Display Container LS réactivé (démarrage {0}) et relancé." -f (Get-SvcMode $n)) 'OK' }
+        catch { Write-Log ("NVIDIA Display Container LS remis en démarrage {0} ; lancement : {1}" -f (Get-SvcMode $n), $_.Exception.Message) 'WARN' }
+        return
+    }
+    Set-SvcMode $n 'disabled' 'NVIDIA Display Container LS'
+    try { Stop-Service -Name $n -Force -ErrorAction Stop } catch {}
+    $s = Get-Service -Name $n -ErrorAction SilentlyContinue
+    if ((Get-SvcMode $n) -ne 'disabled') { Write-Log 'Le mode de démarrage n''a pas changé (droits ou protection du pilote).' 'WARN'; return }
+    Write-Log ("NVIDIA Display Container LS désactivé ({0}). NVIDIA App et les jeux continuent ; l''ancien Panneau de configuration NVIDIA ne s''ouvre plus tant qu''il est désactivé. Une mise à jour du pilote peut le réactiver : relancez l''analyse." -f $(if ($s.Status -eq 'Stopped') { 'arrêté' } else { 'arrêt au prochain démarrage' })) 'OK'
 }
 
 function Set-NvidiaLogFix {
@@ -710,6 +734,7 @@ function Set-NvidiaOnDemand {
     foreach ($s in $Script:NvSvc) {
         if (-not (Get-Service -Name $s.Name -ErrorAction SilentlyContinue)) { continue }
         $found++
+        if ((Get-SvcMode $s.Name) -eq 'disabled') { continue }   # désactivé exprès (Display Container) : on n'y touche pas
         Set-SvcMode $s.Name 'demand' $s.Label
         try { Stop-Service -Name $s.Name -Force -ErrorAction Stop } catch {}
     }
@@ -723,6 +748,10 @@ function Start-NvidiaApp {
     param([switch]$ControlPanel)
     foreach ($n in 'NVDisplay.ContainerLocalSystem', 'NvContainerLocalSystem') {
         $s = Get-Service -Name $n -ErrorAction SilentlyContinue
+        if ($s -and (Get-SvcMode $n) -eq 'disabled') {
+            if ($ControlPanel -and $n -eq 'NVDisplay.ContainerLocalSystem') { Write-Log 'Le Panneau de configuration NVIDIA a besoin de NVIDIA Display Container LS, actuellement désactivé : bouton « Réactiver Display Container LS ».' 'WARN'; return }
+            continue
+        }
         if ($s -and $s.Status -ne 'Running') { try { Start-Service -Name $n -ErrorAction Stop; Write-Log "Service démarré : $n" 'OK' } catch { Write-Log "$n : $($_.Exception.Message)" 'WARN' } }
     }
     Start-Sleep -Seconds 3

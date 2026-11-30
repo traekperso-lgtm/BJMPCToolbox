@@ -1,5 +1,10 @@
-﻿BJMPC Toolbox 3.1 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.1.1 - interface graphique (Windows 11)
 =====================================================
+
+NOUVEAUTES 3.1.1
+  - Carte NVIDIA : "Desactiver Display Container LS" (propose par l'analyse). NVIDIA App et les jeux
+    fonctionnent sans ; seul l'ancien Panneau de configuration NVIDIA ne s'ouvre plus. "Reactiver Display
+    Container LS" remet le mode de demarrage d'origine. Une mise a jour du pilote peut le reactiver.
 
 NOUVEAUTES 3.1
   - Optimiser > Jeux et alimentation > carte "NVIDIA : services en arriere-plan et ecritures sur le SSD".

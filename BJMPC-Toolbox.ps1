@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.1'
+$Script:AppVersion = '3.1.1'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -1565,6 +1565,11 @@ function Build-Gaming {
     [void]$nb2.Children.Add((New-Btn 'Arrêter les services NVIDIA' (New-Spec 'opt' 'Stop-NvidiaServices' 'NVIDIA : services arrêtés' @{} '' { param($r) Show-NvidiaStale })))
     [void]$nb2.Children.Add((New-Btn 'Revenir au démarrage automatique' (New-Spec 'opt' 'Set-NvidiaOnDemand -Off' 'NVIDIA : démarrage automatique' @{} '' { param($r) Show-NvidiaStale })))
     [void]$nv.Body.Children.Add($nb2)
+    $nb3 = New-Object Windows.Controls.WrapPanel
+    $nb3.Margin = '-8,2,0,0'
+    [void]$nb3.Children.Add((New-Btn 'Désactiver Display Container LS' (New-Spec 'opt' 'Set-NvidiaDisplayContainer' 'NVIDIA : Display Container LS désactivé' @{} 'Désactiver le service « NVIDIA Display Container LS » ? NVIDIA App et les jeux continuent de fonctionner, vos réglages (G-SYNC, couleurs, profils) restent appliqués et les écritures du journal sur le SSD s''arrêtent. Seul l''ancien Panneau de configuration NVIDIA (et son icône près de l''horloge) ne s''ouvrira plus. Annulable avec « Réactiver Display Container LS ».' { param($r) Show-NvidiaStale })))
+    [void]$nb3.Children.Add((New-Btn 'Réactiver Display Container LS' (New-Spec 'opt' 'Set-NvidiaDisplayContainer -Off' 'NVIDIA : Display Container LS réactivé' @{} '' { param($r) Show-NvidiaStale })))
+    [void]$nv.Body.Children.Add($nb3)
     [void]$p.Children.Add($nv.Card)
 }
 
@@ -3052,6 +3057,7 @@ function Show-NvidiaState {
     if ($null -ne $St.LogMB) { $l += ('Journal nvlog.nvlgstg : {0} Mo, modifié il y a {1} s' -f $St.LogMB, $St.LogAgeSec) }
     foreach ($s in @($St.Services)) { $l += ('{0} : {1}, démarrage {2}' -f $s.Label, $(if ($s.Status -eq 'Running') { 'en marche' } else { 'arrêté' }), $(switch ($s.Mode) { 'demand' { 'manuel' } 'auto' { 'automatique' } 'delayed-auto' { 'automatique (différé)' } 'disabled' { 'désactivé' } default { $s.Mode } })) }
     if (-not $St.App) { $l += 'NVIDIA App non installée.' }
+    if (-not $St.DisplayOff -and @($St.Services | Where-Object { $_.Name -eq 'NVDisplay.ContainerLocalSystem' }).Count) { $l += 'Proposition : « Désactiver Display Container LS » ; NVIDIA App et les jeux fonctionnent sans, seul l''ancien Panneau de configuration en a besoin.' }
     $Script:NvNote.Text = ($l -join [Environment]::NewLine)
 }
 
@@ -4155,7 +4161,7 @@ $Script:PlainMap = @(
     @{ K = '^Get-StorageReport|^Show-NvmeState'; C = 'skip'; T = '' }
     @{ K = '^Get-TelemetryFirewallReport|^Get-OutboundAppsReport'; C = 'skip'; T = '' }
     @{ K = '^Get-NvidiaState|^Start-NvidiaApp|^Stop-NvidiaServices'; C = 'skip'; T = '' }
-    @{ K = '^Set-NvidiaLogFix|^Set-NvidiaOnDemand'; C = 'vitesse'; T = 'Nous avons empêché les logiciels NVIDIA d''user le disque et de tourner pour rien en arrière-plan.' }
+    @{ K = '^Set-NvidiaLogFix|^Set-NvidiaOnDemand|^Set-NvidiaDisplayContainer'; C = 'vitesse'; T = 'Nous avons empêché les logiciels NVIDIA d''user le disque et de tourner pour rien en arrière-plan.' }
     @{ K = '^Block-ProgramsOutbound'; C = 'prive'; T = 'Nous avons coupé l''accès à Internet de programmes que vous avez choisis.' }
     @{ K = '^Get-PrinterDriverReport'; C = 'skip'; T = '' }
     @{ K = '^Switch-PrinterToVendor|^Restore-PrinterDriver|^Set-ProtectedPrintMode'; C = 'repar'; T = 'Nous avons réglé le pilote de votre imprimante pour retrouver toutes ses fonctions.' }

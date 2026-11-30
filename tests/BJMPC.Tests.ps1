@@ -326,6 +326,7 @@ Get-NvidiaState -Seconds 1
 $st = $Sync.Result
 Set-NvidiaLogFix
 Set-NvidiaOnDemand
+Set-NvidiaDisplayContainer
 $Sync.Result = @{ Svc = @($st.Services).Count; Key = (Test-Path $Script:NvToppsKey); Orig = $Script:Orig.Count }
 '@
         $r.Errors | Should -BeNullOrEmpty
