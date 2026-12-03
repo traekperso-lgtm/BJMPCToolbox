@@ -450,7 +450,7 @@ function Optimize-Gaming {
     if ($gpu.Count -gt 0) {
         if (Confirm-Action "Activer la planification GPU matérielle (HAGS) ? Requise pour la génération d'images DLSS 3 ; redémarrage nécessaire" $true) {
             Set-Hags -Mode on
-        } else { Write-Log "HAGS laissée telle quelle (réglage dédié : Optimiser > Jeux et alimentation)" }
+        } else { Write-Log "HAGS laissée telle quelle (réglage dédié : Optimisation et confidentialité > Jeux et alimentation)" }
     } else { Write-Log "Aucun GPU dédié détecté : HAGS ignorée" 'WARN' }
 
     # Mode Jeu, désactivation de la capture en arrière-plan
@@ -839,7 +839,7 @@ function Get-StorageReport {
             Firmware = [string]$d.FirmwareVersion
         }
         if ($bus -eq 'NVMe' -and $media -ne 'SSD') { $r.Notes += "« $($d.FriendlyName) » : Windows ne le reconnaît pas comme SSD (type « $media »). L'optimisation automatique risque de le défragmenter au lieu du TRIM : faire réévaluer le disque (commande « winsat formal »)." }
-        if ([string]$d.HealthStatus -ne 'Healthy') { $r.Notes += "« $($d.FriendlyName) » : santé « $($d.HealthStatus) ». Sauvegardez vos fichiers et contrôlez le disque (Réparer > Diagnostics)." }
+        if ([string]$d.HealthStatus -ne 'Healthy') { $r.Notes += "« $($d.FriendlyName) » : santé « $($d.HealthStatus) ». Sauvegardez vos fichiers et contrôlez le disque (Réparer > Dépannage et diagnostic)." }
         if ($rc -and $rc.Temperature -ge 70) { $r.Notes += "« $($d.FriendlyName) » : $($rc.Temperature) °C, température élevée (au-delà de 70 °C, les SSD ralentissent pour se protéger)." }
         if ($rc -and $rc.Wear -ge 80) { $r.Notes += "« $($d.FriendlyName) » : usure à $($rc.Wear) %. Prévoir son remplacement." }
     }

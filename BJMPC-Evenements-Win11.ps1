@@ -62,11 +62,11 @@ $Script:EvtRules = @(
     @{ Id = 'disk_io'; P = '^(disk|cdrom|atapi)$'; Ids = @(7, 11, 51, 52, 153, 154); W = $true; Kind = 'fix'; Fix = 'chkdsk_scan'; Sev = 3
        Title = 'Un disque renvoie des erreurs de lecture ou d''écriture'
        Why = 'Le disque (ou son câble) a du mal à lire ou écrire certaines zones. C''est souvent le signe d''un disque en fin de vie.'
-       Advice = 'Sauvegardez les fichiers sans attendre, puis contrôlez la santé du disque (Réparer > Diagnostics). Si les erreurs reviennent après l''analyse, le disque est à remplacer.' }
+       Advice = 'Sauvegardez les fichiers sans attendre, puis contrôlez la santé du disque (Réparer > Dépannage et diagnostic). Si les erreurs reviennent après l''analyse, le disque est à remplacer.' }
     @{ Id = 'disk_removed'; P = '^(disk|classpnp)$'; Ids = @(157); W = $true; Kind = 'advice'; Sev = 2
        Title = 'Un disque a été retiré ou s''est déconnecté en cours d''utilisation'
        Why = 'Windows a perdu la liaison avec un disque : câble ou alimentation défaillants, boîtier USB, ou disque en panne. Un disque externe débranché sans éjection produit aussi ce message.'
-       Advice = 'Disque externe : l''éjecter proprement avant de le débrancher et essayer un autre câble ou port. Disque interne : contrôler les câbles et la santé du disque (Réparer > Diagnostics).' }
+       Advice = 'Disque externe : l''éjecter proprement avant de le débrancher et essayer un autre câble ou port. Disque interne : contrôler les câbles et la santé du disque (Réparer > Dépannage et diagnostic).' }
     @{ Id = 'ntfs'; P = '^(Ntfs|Microsoft-Windows-Ntfs)$'; Ids = @(50, 55, 98, 130, 131, 137, 140); W = $true; Kind = 'fix'; Fix = 'chkdsk_scan'; Sev = 3
        Title = 'Le système de fichiers d''un disque est endommagé'
        Why = 'Windows a trouvé des incohérences dans l''organisation des fichiers (coupure de courant, arrêt forcé, disque fatigué).'
@@ -74,7 +74,7 @@ $Script:EvtRules = @(
     @{ Id = 'stor_timeout'; P = '^(storahci|stornvme|storport|iaStor\w*|nvme\w*|secnvme|amd_sata|vmd\w*)$'; Ids = @(); Kind = 'advice'; Sev = 2
        Title = 'Un disque a mis trop de temps à répondre'
        Why = 'Le contrôleur a dû réinitialiser la liaison avec un disque. Cela provoque des gels de quelques secondes.'
-       Advice = 'Mettre à jour le firmware du SSD et le pilote de stockage, vérifier le câble SATA ou le logement M.2. Contrôler la santé du disque (Réparer > Diagnostics).' }
+       Advice = 'Mettre à jour le firmware du SSD et le pilote de stockage, vérifier le câble SATA ou le logement M.2. Contrôler la santé du disque (Réparer > Dépannage et diagnostic).' }
     @{ Id = 'vss'; P = '^(volsnap|VSS)$'; Ids = @(); Kind = 'advice'; Sev = 1
        Title = 'Les clichés instantanés de Windows sont en erreur'
        Why = 'Ce mécanisme sert aux points de restauration et à certaines sauvegardes.'
@@ -88,7 +88,7 @@ $Script:EvtRules = @(
     @{ Id = 'whea'; P = 'WHEA-Logger'; Ids = @(); Kind = 'advice'; Sev = 3
        Title = 'Le processeur ou la carte mère signale une erreur matérielle (WHEA)'
        Why = 'Ce sont les composants eux-mêmes qui remontent l''erreur : aucun réglage de Windows ne peut la corriger.'
-       Advice = 'Vérifier les températures, mettre à jour le BIOS, repasser la mémoire en réglage par défaut (sans XMP/EXPO) pour essai, puis tester la mémoire (Nettoyage et dépannage > Diagnostic de la mémoire).' }
+       Advice = 'Vérifier les températures, mettre à jour le BIOS, repasser la mémoire en réglage par défaut (sans XMP/EXPO) pour essai, puis tester la mémoire (Réparer > Dépannage et diagnostic > Diagnostic de la mémoire).' }
     @{ Id = 'power_loss'; P = '(Kernel-Power|^EventLog)$'; Ids = @(41, 6008); Kind = 'advice'; Sev = 3
        Title = 'Le PC s''est arrêté brutalement'
        Why = 'Coupure de courant, plantage complet ou appui long sur le bouton : Windows n''a pas pu s''éteindre proprement.'
@@ -120,7 +120,7 @@ $Script:EvtRules = @(
     @{ Id = 'net_adapter'; P = '^(Netwtw\w+|Netwbw\w+|e1\w*express|e1[dir]\w*|e2f\w*|rt\d+\w*|rtwlan\w*|RTL\w+|mtkwl\w*|BCM\w+|athw\w*|Qcamain\w*)$'; Ids = @(); Kind = 'advice'; Sev = 2
        Title = 'La carte réseau signale une erreur'
        Why = 'Le pilote Wi-Fi ou Ethernet a perdu la liaison ou n''a pas pu démarrer.'
-       Advice = 'Optimiser > Réseau et DNS > « Régler les cartes réseau » (mise en veille de la carte), puis mettre le pilote à jour.' }
+       Advice = 'Optimisation et confidentialité > Réseau et DNS > « Régler les cartes réseau » (mise en veille de la carte), puis mettre le pilote à jour.' }
     @{ Id = 'bluetooth'; P = '^(BTHUSB|BTHPORT|BthLEEnum|BTHMINI|BthEnum)$'; Ids = @(); Kind = 'advice'; Sev = 1
        Title = 'L''adaptateur Bluetooth signale une erreur'
        Why = 'L''adaptateur n''a pas répondu ou a été réinitialisé.'
@@ -140,7 +140,7 @@ $Script:EvtRules = @(
     @{ Id = 'dns'; P = '(DNS-Client|^DNS Client Events|^Dnscache)$'; Ids = @(1014); W = $true; Min = 3; Kind = 'fix'; Fix = 'dns_flush'; Sev = 1
        Title = 'Des noms de sites ne sont pas résolus (DNS)'
        Why = 'Le serveur DNS n''a pas répondu à temps : des sites ne s''ouvrent pas ou lentement.'
-       Advice = 'Si cela continue : changer de DNS (Optimiser > Réseau et DNS) ou redémarrer la box.' }
+       Advice = 'Si cela continue : changer de DNS (Optimisation et confidentialité > Réseau et DNS) ou redémarrer la box.' }
     @{ Id = 'ip_conflict'; P = '^Tcpip$'; Ids = @(4198, 4199); Kind = 'advice'; Sev = 2
        Title = 'Conflit d''adresse IP sur le réseau'
        Why = 'Un autre appareil utilise la même adresse que ce PC : la connexion se coupe par moments.'

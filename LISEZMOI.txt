@@ -1,5 +1,21 @@
-﻿BJMPC Toolbox 3.1.2 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.2 - interface graphique (Windows 11)
 =====================================================
+
+NOUVEAUTES 3.2
+  - Menu : Accueil | Reparer | Optimisation et confidentialite | Personnalisation et divers | Imprimantes |
+           Logiciels et pilotes | Fichiers et restauration
+  - Accueil : fiche d'identite du PC uniquement (fabricant, modele, type, n de serie, nom du PC, carte mere,
+    BIOS et mode UEFI, Windows / build / activation / date d'installation, processeur, memoire et emplacements,
+    carte graphique et pilote, tous les disques, reseau (IP, MAC), TPM, Secure Boot, BitLocker).
+    "Copier la fiche" la met dans le presse-papiers. Mise a jour de la Toolbox : recherche automatique au
+    lancement (lecture seule). Plus de "Reglages recommandes" ni de note sur 10.
+  - Optimisation et confidentialite : Jeux et alimentation | Reseau et DNS | Stockage | Confidentialite | Pare-feu.
+    Le nettoyage du disque (temporaires, nettoyage Windows, caches) est maintenant dans Stockage.
+  - Reparer > Depannage et diagnostic (remplace "Nettoyage et depannage" et "Diagnostics") : bilan rapide
+    (ancien etat de l'Accueil), depannage du quotidien, diagnostics materiel / reseau / securite / systeme,
+    analyse Defender, lecture automatique des CD et DVD.
+  - DISM : CheckHealth seul. Image saine : rien d'autre n'est lance. Alteration signalee : RestoreHealth
+    directement, sans ScanHealth ; puis SFC conseille.
 
 NOUVEAUTES 3.1.2 (revision : corrections tirees des journaux d'utilisation reelle)
   - Boutons "Tout cocher" / "Tout decocher" qui ne faisaient rien : mises a jour de pilotes, appareils absents,

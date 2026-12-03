@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.1.2'
+$Script:AppVersion = '3.2'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -756,7 +756,7 @@ function Add-Section {
     $rb.GroupName = 'nav'
     $rb.Style = $Script:Window.FindResource('Nav')
     $rb.Tag = $Key
-    $rb.Height = 44
+    $rb.MinHeight = 44
     $sp = New-Object Windows.Controls.StackPanel
     $sp.Orientation = 'Horizontal'
     $ic = New-Object Windows.Controls.TextBlock
@@ -769,6 +769,7 @@ function Add-Section {
     $tx.Text = $Label
     $tx.FontSize = 14.5
     $tx.VerticalAlignment = 'Center'
+    $tx.TextWrapping = 'Wrap'; $tx.MaxWidth = 186
     [void]$sp.Children.Add($ic); [void]$sp.Children.Add($tx)
     $rb.Content = $sp
     $rb.Add_Checked({ param($s, $e) Show-Section ([string]$s.Tag) })
@@ -1084,29 +1085,92 @@ $Script:AfterChange = { param($r) Refresh-Dashboard }
 # ---------------------------------------------------------------- Tableau de bord
 $Script:DashCode = @'
 function Get-RegVal { param($p, $n) try { (Get-ItemProperty -Path $p -Name $n -ErrorAction Stop).$n } catch { $null } }
+function Clean { param($v) $t = ([string]$v -replace '\s+', ' ').Trim(); if ($t -match '^(To be filled|Default string|System (Serial|Product|manufacturer)|O\.E\.M\.|None|Not Applicable|0+|x+)' -or -not $t) { return '' } return $t }
 $i = [ordered]@{}
-try { $os = Get-CimInstance Win32_OperatingSystem; $i.Os = @($os.Caption, ("Build " + $os.BuildNumber)) } catch { $i.Os = @('Inconnu', '') }
-try { $c = Get-CimInstance Win32_Processor | Select-Object -First 1; $i.Cpu = @((($c.Name -replace '\s+', ' ').Trim()), ("{0} coeurs / {1} threads" -f $c.NumberOfCores, $c.NumberOfLogicalProcessors)) } catch { $i.Cpu = @('Inconnu', '') }
+$cs = $null; $bios = $null
+try { $cs = Get-CimInstance Win32_ComputerSystem -ErrorAction Stop } catch {}
+try { $bios = Get-CimInstance Win32_BIOS -ErrorAction Stop } catch {}
+# Appareil : fabricant, modèle, type, numéro de série, nom et compte
 try {
-    $cs = Get-CimInstance Win32_ComputerSystem; $m = @(Get-CimInstance Win32_PhysicalMemory)
-    $i.Ram = @(("{0} Go" -f [math]::Round($cs.TotalPhysicalMemory / 1GB)), ("{0} barrette(s) · {1} MT/s" -f $m.Count, ($m | Select-Object -First 1).ConfiguredClockSpeed))
+    $man = Clean $cs.Manufacturer; $mod = Clean $cs.Model
+    $csp = Get-CimInstance Win32_ComputerSystemProduct -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($man -match 'LENOVO' -and (Clean $csp.Version)) { $mod = (Clean $csp.Version) + " ($mod)" }
+    $enc = Get-CimInstance Win32_SystemEnclosure -ErrorAction SilentlyContinue | Select-Object -First 1
+    $lap = ($cs.PCSystemType -eq 2) -or (@($enc.ChassisTypes | Where-Object { $_ -in 8, 9, 10, 11, 12, 14, 18, 21, 30, 31, 32 }).Count -gt 0)
+    $typ = if ($cs.Model -match 'Virtual|VMware|KVM|HVM') { 'Machine virtuelle' } elseif ($lap) { 'Portable' } else { 'PC fixe' }
+    $sn = Clean $bios.SerialNumber; if (-not $sn) { $sn = 'non renseigné' }
+    $who = ([string]$cs.UserName -split '\\')[-1]
+    $grp = if ($cs.PartOfDomain) { 'domaine ' + $cs.Domain } else { 'groupe ' + $cs.Workgroup }
+    $nm = (@($man, $mod) | Where-Object { $_ }) -join ' '; if (-not $nm) { $nm = 'Modèle non renseigné' }
+    $i.Device = @($nm, ("{0} · n° de série {1}`nNom {2} · {3}{4}" -f $typ, $sn, $env:COMPUTERNAME, $grp, $(if ($who) { ' · session ' + $who } else { '' })))
+} catch { $i.Device = @($env:COMPUTERNAME, '') }
+# Carte mère et micrologiciel
+try {
+    $bb = Get-CimInstance Win32_BaseBoard -ErrorAction Stop | Select-Object -First 1
+    $fw = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Control' 'PEFirmwareType'
+    $bd = ''; try { if ($bios.ReleaseDate) { $bd = ' du ' + ([datetime]$bios.ReleaseDate).ToString('dd/MM/yyyy') } } catch {}
+    $i.Board = @(((@((Clean $bb.Manufacturer), (Clean $bb.Product)) | Where-Object { $_ }) -join ' '), ("BIOS {0}{1}`nDémarrage {2}" -f $bios.SMBIOSBIOSVersion, $bd, $(if ($fw -eq 2) { 'UEFI' } elseif ($fw -eq 1) { 'hérité (Legacy/CSM)' } else { 'inconnu' })))
+} catch { $i.Board = @('Inconnue', '') }
+# Windows : édition, version, build, installation, activation
+try {
+    $os = Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    $cv = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+    $dv = Get-RegVal $cv 'DisplayVersion'; $ubr = Get-RegVal $cv 'UBR'
+    $act = 'activation inconnue'
+    try {
+        $lic = Get-CimInstance SoftwareLicensingProduct -Filter "ApplicationID='55c92734-d682-4d71-983e-d6ec3f16059f' AND PartialProductKey IS NOT NULL" -ErrorAction Stop | Select-Object -First 1
+        if ($lic) { $act = if ($lic.LicenseStatus -eq 1) { 'activé' } else { 'NON activé' } }
+    } catch {}
+    $i.Os = @((([string]$os.Caption -replace '^Microsoft ', '') + $(if ($dv) { ' ' + $dv } else { '' })), ("Build {0}{1} · {2} · {3}`nInstallé le {4}" -f $os.BuildNumber, $(if ($null -ne $ubr) { '.' + $ubr } else { '' }), $os.OSArchitecture, $act, ([datetime]$os.InstallDate).ToString('dd/MM/yyyy')))
+} catch { $i.Os = @('Inconnu', '') }
+try { $c = Get-CimInstance Win32_Processor | Select-Object -First 1; $i.Cpu = @((($c.Name -replace '\s+', ' ').Trim()), ("{0} cœurs / {1} threads · {2:N1} GHz max" -f $c.NumberOfCores, $c.NumberOfLogicalProcessors, ($c.MaxClockSpeed / 1000))) } catch { $i.Cpu = @('Inconnu', '') }
+try {
+    $m = @(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop)
+    $slots = 0; try { $slots = [int](@(Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop) | Measure-Object -Property MemoryDevices -Sum).Sum } catch {}
+    $f = $m | Select-Object -First 1
+    $ty = switch ([int]$f.SMBIOSMemoryType) { 20 { 'DDR' } 21 { 'DDR2' } 24 { 'DDR3' } 26 { 'DDR4' } 34 { 'DDR5' } 35 { 'LPDDR5' } default { '' } }
+    $i.Ram = @(("{0} Go{1}" -f [math]::Round($cs.TotalPhysicalMemory / 1GB), $(if ($ty) { ' ' + $ty } else { '' })), ("{0} barrette(s){1} · {2} MT/s" -f $m.Count, $(if ($slots -gt 0) { " sur $slots emplacement(s)" } else { '' }), $f.ConfiguredClockSpeed))
 } catch { $i.Ram = @('Inconnu', '') }
 try {
-    $g = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual|Meta' } | Select-Object -First 1
-    $i.Gpu = @($g.Name, ("{0} x {1} · {2} Hz" -f $g.CurrentHorizontalResolution, $g.CurrentVerticalResolution, $g.CurrentRefreshRate))
+    $gs = @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual|Meta|Parsec|Indirect' })
+    $g = $gs | Where-Object { $_.CurrentHorizontalResolution } | Select-Object -First 1; if (-not $g) { $g = $gs | Select-Object -First 1 }
+    $other = @($gs | Where-Object { $_.Name -ne $g.Name } | ForEach-Object { $_.Name })
+    $i.Gpu = @($g.Name, ("Pilote {0}{1}`n{2}" -f $g.DriverVersion, $(if ($g.CurrentHorizontalResolution) { (" · {0} x {1} · {2} Hz" -f $g.CurrentHorizontalResolution, $g.CurrentVerticalResolution, $g.CurrentRefreshRate) } else { '' }), $(if ($other) { 'Aussi : ' + ($other -join ', ') } else { '' })).Trim())
 } catch { $i.Gpu = @('Inconnu', '') }
 try {
-    $d = @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object DeviceId); $f = $d | Select-Object -First 1
-    $extra = if ($d.Count -gt 1) { " (+{0})" -f ($d.Count - 1) } else { '' }
-    $i.Disk = @(($f.FriendlyName + $extra), ("{0} · {1:N0} Go · {2}" -f $f.BusType, ($f.Size / 1GB), $f.HealthStatus))
+    $d = @(Get-PhysicalDisk -ErrorAction Stop | Sort-Object DeviceId)
+    $lines = @($d | ForEach-Object { "{0} · {1} {2} · {3:N0} Go · {4}" -f $_.FriendlyName, $_.BusType, $(if ([string]$_.MediaType -eq 'SSD') { 'SSD' } elseif ([string]$_.MediaType -eq 'HDD') { 'disque dur' } else { '' }), ($_.Size / 1GB), $(if ([string]$_.HealthStatus -eq 'Healthy') { 'sain' } else { [string]$_.HealthStatus }) })
+    $tot = ($d | Measure-Object -Property Size -Sum).Sum
+    $i.Disk = @(("{0} disque(s) · {1:N0} Go" -f $d.Count, ($tot / 1GB)), (($lines -replace '\s+·\s+·', ' ·' -replace '  ', ' ') -join "`n"))
 } catch { $i.Disk = @('Inconnu', '') }
 try {
-    $a = Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | Select-Object -First 1
-    $i.Net = @($a.InterfaceDescription, ("{0} · {1}" -f $a.Name, $a.LinkSpeed))
+    $a = @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' })
+    if ($a.Count) {
+        $f = $a[0]
+        $ip = @(Get-NetIPAddress -InterfaceIndex $f.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress
+        $i.Net = @($f.InterfaceDescription, ("{0} · {1}{2}`nMAC {3}" -f $f.Name, $f.LinkSpeed, $(if ($ip) { ' · ' + $ip } else { '' }), $f.MacAddress))
+    } else { $i.Net = @('Aucune carte active', '') }
 } catch { $i.Net = @('Aucune carte active', '') }
+# Sécurité matérielle : TPM, Secure Boot, BitLocker sur le disque de Windows
+try {
+    $tpm = $null; try { $tpm = Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm' -ClassName Win32_Tpm -ErrorAction Stop | Select-Object -First 1 } catch {}
+    $tv = if ($tpm) { 'TPM ' + ([string]$tpm.SpecVersion -split ',')[0].Trim() + $(if ($tpm.IsEnabled_InitialValue) { '' } else { ' (désactivé)' }) } else { 'Pas de TPM' }
+    $sb = $null; try { $sb = Confirm-SecureBootUEFI -ErrorAction Stop } catch {}
+    $sbt = if ($sb -eq $true) { 'Secure Boot actif' } elseif ($sb -eq $false) { 'Secure Boot inactif' } else { 'Secure Boot non pris en charge' }
+    $bl = 'BitLocker : inconnu'
+    try {
+        $v = Get-CimInstance -Namespace 'root\cimv2\security\microsoftvolumeencryption' -ClassName Win32_EncryptableVolume -Filter ("DriveLetter='{0}'" -f $env:SystemDrive) -ErrorAction Stop | Select-Object -First 1
+        if ($v) { $bl = if ($v.ProtectionStatus -eq 1) { "BitLocker actif sur $env:SystemDrive (gardez la clé de récupération)" } else { "BitLocker inactif sur $env:SystemDrive" } }
+    } catch {}
+    $i.Sec = @(("{0} · {1}" -f $tv, $sbt), $bl)
+} catch { $i.Sec = @('Inconnu', '') }
 $hv = Get-RegVal 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' 'HwSchMode'
 $i.Hags = @($(if ($hv -eq 2) { 'activée' } elseif ($hv -eq 1) { 'désactivée' } else { 'non définie (désactivée par défaut)' }), [string]$hv)
+$Sync.Result = @{ Info = $i }
+'@
 
+$Script:HealthCode = @'
+function Get-RegVal { param($p, $n) try { (Get-ItemProperty -Path $p -Name $n -ErrorAction Stop).$n } catch { $null } }
 $list = New-Object System.Collections.ArrayList
 function Chk { param($l, $g, $d) [void]$list.Add([pscustomobject]@{ Label = $l; Good = [bool]$g; Detail = $d }) }
 # --- Vos fichiers et votre filet de sécurité
@@ -1128,21 +1192,18 @@ Chk 'Point de restauration de moins de 30 jours' ($null -ne $rpDays -and $rpDays
 # --- Santé du PC
 $pct = -1
 try { $ld = Get-CimInstance Win32_LogicalDisk -Filter ("DeviceID='{0}'" -f $env:SystemDrive) -ErrorAction Stop; if ($ld.Size) { $pct = [int](100 * $ld.FreeSpace / $ld.Size) } } catch {}
-Chk 'Assez de place libre sur le disque de Windows' ($pct -ge 15) ("{0} % libres : Réparer > Nettoyage et dépannage" -f $pct)
+Chk 'Assez de place libre sur le disque de Windows' ($pct -ge 15) ("{0} % libres : Optimisation et confidentialité > Stockage (Nettoyage)" -f $pct)
 $sick = @()
 try { $sick = @(Get-PhysicalDisk -ErrorAction Stop | Where-Object { [string]$_.HealthStatus -ne 'Healthy' }) } catch {}
-Chk 'Disques en bonne santé' ($sick.Count -eq 0) 'À contrôler : Réparer > Diagnostics'
+Chk 'Disques en bonne santé' ($sick.Count -eq 0) 'À contrôler : Santé des disques, plus bas'
 $pend = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
 Chk 'Aucun redémarrage en attente' (-not $pend) 'Redémarrez le PC pour finir une mise à jour'
 $crit = 0
 try { $crit = @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Level = 1; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 20 -ErrorAction Stop).Count } catch {}
 Chk 'Aucun plantage ni arrêt brutal depuis 7 jours' ($crit -eq 0) ("{0} événement(s) critique(s) : Réparer > Réparation automatique" -f $crit)
-# --- Réglages recommandés
+# --- Stockage
 $o = & fsutil.exe behavior query DisableDeleteNotify 2>$null | Out-String
-Chk 'TRIM actif sur le SSD' ($o -match 'NTFS DisableDeleteNotify\s*=\s*0') 'Optimiser > Stockage'
-Chk 'Capture de jeu en arrière-plan coupée' ((Get-RegVal 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled') -eq 0) 'Bouton « Réglages recommandés »'
-$dt = Get-Service -Name DiagTrack -ErrorAction SilentlyContinue
-Chk 'Télémétrie réduite au minimum' ($dt -and $dt.StartType -eq 'Disabled') 'Bouton « Réglages recommandés »'
+Chk 'TRIM actif sur le SSD' ($o -match 'NTFS DisableDeleteNotify\s*=\s*0') 'Optimisation et confidentialité > Stockage'
 # --- Anciens réglages des versions 1.x, sans effet mesurable sur Windows 11 : à remettre par défaut
 $old = @()
 if ((Get-RegVal 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile' 'NetworkThrottlingIndex') -eq -1) { $old += 'MMCSS' }
@@ -1152,25 +1213,27 @@ foreach ($ad in @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where
     if ((Get-RegVal "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$($ad.InterfaceGuid)" 'TCPNoDelay') -eq 1) { $old += 'Nagle'; break }
 }
 if ($old.Count -gt 0) { Chk 'Aucun ancien réglage dépassé' $false (($old -join ', ') + ' : Réparer > Réparer Windows > Registre > Comparer avec Windows 11') }
-$Sync.Result = @{ Info = $i; Checks = @($list) }
+$Sync.Result = @{ Checks = @($list) }
 '@
 
 $Script:Tiles = @{}
-$Script:SegPanel = $null
-$Script:ScoreText = $null
-$Script:ScoreSub = $null
-$Script:RecoPanel = $null
+$Script:DashInfo = $null
+$Script:HealthPanel = $null
+$Script:HealthNote = $null
+$Script:UpdAutoDone = $false
+$Script:IdLabels = [ordered]@{ Device = 'Appareil'; Board = 'Carte mère et BIOS'; Os = 'Windows'; Cpu = 'Processeur'; Ram = 'Mémoire'; Gpu = 'Carte graphique'; Disk = 'Stockage'; Net = 'Réseau'; Sec = 'Sécurité' }
 
 function Add-Tile {
     param($Parent, [string]$Key, [string]$Label, [string]$Margin)
     $b = New-Object Windows.Controls.Border
-    $b.Background = (Br '#0E1013'); $b.BorderBrush = (Br '#1D2026'); $b.BorderThickness = 1; $b.CornerRadius = 14; $b.Padding = 18
+    $b.Background = (Br '#0E1013'); $b.BorderBrush = (Br '#1D2026'); $b.BorderThickness = 1; $b.CornerRadius = 14; $b.Padding = 16
     $b.Margin = $Margin
     $sp = New-Object Windows.Controls.StackPanel
     [void]$sp.Children.Add((New-Text $Label.ToUpper() 12 '#9298A3'))
-    $v = New-Text '…' 16 '#ECEDEF' 'Medium' -Wrap
+    $v = New-Text '…' 15 '#ECEDEF' 'Medium' -Wrap
     $v.Margin = '0,6,0,0'
-    $s = New-Text '' 13 '#9298A3' 'Normal' -Wrap
+    $s = New-Text '' 12.5 '#9298A3' 'Normal' -Wrap
+    $s.Margin = '0,3,0,0'
     [void]$sp.Children.Add($v); [void]$sp.Children.Add($s)
     $b.Child = $sp
     [void]$Parent.Children.Add($b)
@@ -1181,29 +1244,45 @@ function Refresh-Dashboard {
     Start-Run -Engine 'none' -Code $Script:DashCode -Title '' -OnDone {
         param($res)
         if (-not $res) { return }
+        $Script:DashInfo = $res.Info
         if ($Script:HagsText -and $res.Info.Contains('Hags')) {
             $on = ([string]$res.Info['Hags'][1] -eq '2')
             $Script:HagsText.Text = 'État actuel : ' + [string]$res.Info['Hags'][0]
             $Script:HagsText.Foreground = (Br $(if ($on) { '#62D98B' } else { '#F5B94A' }))
         }
-        foreach ($k in @('Os', 'Cpu', 'Ram', 'Gpu', 'Disk', 'Net')) {
+        foreach ($k in @($Script:IdLabels.Keys)) {
             $t = $Script:Tiles[$k.ToLower()]
             if ($t -and $res.Info.Contains($k)) { $t.V.Text = [string]$res.Info[$k][0]; $t.S.Text = [string]$res.Info[$k][1] }
         }
-        $checks = @($res.Checks)
-        $good = @($checks | Where-Object { $_.Good }).Count
-        $Script:ScoreText.Text = "$good"
-        $Script:ScoreSub.Text = if ($checks.Count - $good -eq 0) { "Tout est en ordre." } else { "{0} point(s) à regarder, détaillés ci-dessous." -f ($checks.Count - $good) }
-        $Script:SegPanel.Children.Clear()
-        $Script:SegPanel.Columns = [math]::Max(1, $checks.Count)
-        foreach ($c in $checks) {
-            $seg = New-Object Windows.Controls.Border
-            $seg.Height = 8; $seg.CornerRadius = 4; $seg.Margin = '0,0,4,0'
-            $seg.Background = (Br $(if ($c.Good) { '#5AD1FF' } else { '#1D2026' }))
-            [void]$Script:SegPanel.Children.Add($seg)
+        # Recherche de mise à jour de la Toolbox, une fois par lancement (lecture seule, rien n'est téléchargé)
+        if (-not $Script:UpdAutoDone -and -not $env:BJMPC_SELFTEST -and $Script:UpdCheckSpec) {
+            $Script:UpdAutoDone = $true
+            try { $Script:UpdNote.Text = 'Recherche d''une nouvelle version…' } catch {}
+            $Script:Window.Dispatcher.BeginInvoke([Action] { try { Start-Run -Engine $Script:UpdCheckSpec.Engine -Code (& $Script:UpdCheckSpec.CodeFn) -Title '' -OnDone $Script:UpdCheckSpec.OnDone } catch {} }, [Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
         }
-        $Script:ScoreTotal.Text = "/ $($checks.Count)"
-        $Script:RecoPanel.Children.Clear()
+    }
+}
+
+function Copy-DeviceCard {
+    if (-not $Script:DashInfo) { Add-Console 'Fiche pas encore prête : patientez quelques secondes.' 'Yellow'; return }
+    $l = @(('Fiche de l''appareil - {0} - {1}' -f $env:COMPUTERNAME, (Get-Date).ToString('dd/MM/yyyy HH:mm')), '')
+    foreach ($k in @($Script:IdLabels.Keys)) {
+        if (-not $Script:DashInfo.Contains($k)) { continue }
+        $l += ('{0} : {1}' -f $Script:IdLabels[$k], [string]$Script:DashInfo[$k][0])
+        foreach ($x in @(([string]$Script:DashInfo[$k][1]) -split "`n")) { if ($x.Trim()) { $l += ('    ' + $x.Trim()) } }
+    }
+    try { [Windows.Clipboard]::SetText(($l -join [Environment]::NewLine)); Add-Console '  [OK]  Fiche de l''appareil copiée dans le presse-papiers.' 'Green' } catch { Add-Console ('Copie impossible : ' + $_.Exception.Message) 'Yellow' }
+}
+
+function Refresh-Health {
+    try { $Script:HealthNote.Text = 'Analyse en cours…' } catch {}
+    Start-Run -Engine 'none' -Code $Script:HealthCode -Title '' -OnDone {
+        param($res)
+        if (-not $res) { return }
+        $checks = @($res.Checks)
+        $bad = @($checks | Where-Object { -not $_.Good }).Count
+        $Script:HealthNote.Text = if ($bad -eq 0) { 'Tout est en ordre.' } else { '{0} point(s) à regarder :' -f $bad }
+        $Script:HealthPanel.Children.Clear()
         foreach ($c in $checks) {
             $row = New-Object Windows.Controls.StackPanel
             $row.Orientation = 'Horizontal'; $row.Margin = '0,6,0,0'
@@ -1215,77 +1294,40 @@ function Refresh-Dashboard {
             $st = New-Text $(if ($c.Good) { 'OK' } else { [string]$c.Detail }) 13 $(if ($c.Good) { '#62D98B' } else { '#F5B94A' })
             $st.Margin = '12,0,0,0'
             [void]$row.Children.Add($st)
-            [void]$Script:RecoPanel.Children.Add($row)
+            [void]$Script:HealthPanel.Children.Add($row)
         }
     }
 }
 
-$Script:ScoreTotal = $null
 
 function Build-Dashboard {
-    $p = New-Page 'dash' 'Accueil' 'L''état de ce PC en un coup d''œil : ce qui est en ordre, ce qui reste à faire, et où le faire.'
-    $grid = New-Object Windows.Controls.Grid
-    $c1 = New-Object Windows.Controls.ColumnDefinition; $c1.Width = [Windows.GridLength]::new(3, 'Star')
-    $c2 = New-Object Windows.Controls.ColumnDefinition; $c2.Width = [Windows.GridLength]::new(2, 'Star')
-    [void]$grid.ColumnDefinitions.Add($c1); [void]$grid.ColumnDefinitions.Add($c2)
-
-    $hero = New-Card 'Réglages recommandés' 'Seulement ce qui est sûr et utile sur tout PC Windows 11 : réglages de jeu de Windows (planification GPU, Mode Jeu, capture en arrière-plan coupée), contrôle du TRIM du SSD et télémétrie minimale. Un point de restauration est créé d''abord et chaque valeur d''origine est mémorisée. Le reste (alimentation, réseau, DNS, écran) dépend du PC : voir la section Optimiser.' 'Sans risque' 'g' '0,0,10,20'
-    $act = New-Object Windows.Controls.WrapPanel
-    $act.Margin = '0,18,0,0'
-    $spec = New-Spec 'opt' 'Invoke-FullProfile' 'Réglages recommandés' @{} 'Appliquer les réglages recommandés ? Un point de restauration est créé avant.' $Script:AfterChange
-    $b1 = New-Btn 'Appliquer les réglages recommandés' $spec -Primary; $b1.Margin = '0,4,0,4'
-    [void]$act.Children.Add($b1)
-    [void]$act.Children.Add((New-Btn 'Sauvegarder les fichiers' @{ Fn = { Open-Page 'files' } }))
-    [void]$act.Children.Add((New-Btn 'Actualiser' @{ Fn = { Refresh-Dashboard } }))
-    [void]$hero.Body.Children.Add($act)
-    [Windows.Controls.Grid]::SetColumn($hero.Card, 0)
-    [void]$grid.Children.Add($hero.Card)
-
-    $score = New-Card 'Points en ordre' '' '' 'n' '10,0,0,20'
-    $line = New-Object Windows.Controls.StackPanel
-    $line.Orientation = 'Horizontal'; $line.Margin = '0,10,0,10'
-    $Script:ScoreText = New-Text '–' 44 '#ECEDEF' 'SemiBold' -Font 'Consolas'
-    $Script:ScoreTotal = New-Text '' 18 '#9298A3' 'Normal' -Font 'Consolas'
-    $Script:ScoreTotal.VerticalAlignment = 'Bottom'; $Script:ScoreTotal.Margin = '8,0,0,8'
-    [void]$line.Children.Add($Script:ScoreText); [void]$line.Children.Add($Script:ScoreTotal)
-    [void]$score.Body.Children.Add($line)
-    $Script:SegPanel = New-Object Windows.Controls.Primitives.UniformGrid
-    $Script:SegPanel.Rows = 1; $Script:SegPanel.Columns = 10
-    [void]$score.Body.Children.Add($Script:SegPanel)
-    $Script:ScoreSub = New-Text 'Analyse en cours…' 13 '#9298A3' 'Normal' -Wrap
-    $Script:ScoreSub.Margin = '0,10,0,0'
-    [void]$score.Body.Children.Add($Script:ScoreSub)
-    [Windows.Controls.Grid]::SetColumn($score.Card, 1)
-    [void]$grid.Children.Add($score.Card)
-    [void]$p.Children.Add($grid)
+    $p = New-Page 'dash' 'Accueil' 'Fiche d''identité de ce PC et mises à jour de la Toolbox. Les réglages et réparations se trouvent dans les autres sections.'
+    $idc = New-Card 'Identité de l''appareil' 'Fabricant, modèle, numéro de série, carte mère, Windows et matériel : de quoi remplir une fiche client. Lecture seule.' 'Lecture seule' 'g'
+    $ib = New-Object Windows.Controls.WrapPanel
+    $ib.Margin = '-8,10,0,0'
+    [void]$ib.Children.Add((New-Btn 'Actualiser' @{ Fn = { Refresh-Dashboard } }))
+    [void]$ib.Children.Add((New-Btn 'Copier la fiche' @{ Fn = { Copy-DeviceCard } }))
+    [void]$ib.Children.Add((New-Btn 'Profil matériel détaillé' (New-Spec 'opt' 'Show-HardwareProfile' 'Profil matériel')))
+    [void]$ib.Children.Add((New-Btn 'Informations système et disques' (New-Spec 'maint' 'Get-SystemSummary' 'Informations système')))
+    [void]$idc.Body.Children.Add($ib)
+    [void]$p.Children.Add($idc.Card)
 
     $hw = New-Object Windows.Controls.Primitives.UniformGrid
     $hw.Columns = 3
     $hw.Margin = '0,0,0,10'
-    Add-Tile $hw 'os' 'Windows' '0,0,10,10'
-    Add-Tile $hw 'cpu' 'Processeur' '5,0,5,10'
-    Add-Tile $hw 'ram' 'Mémoire' '10,0,0,10'
-    Add-Tile $hw 'gpu' 'Carte graphique' '0,0,10,10'
-    Add-Tile $hw 'disk' 'Stockage' '5,0,5,10'
-    Add-Tile $hw 'net' 'Réseau' '10,0,0,10'
+    $n = 0
+    foreach ($k in @($Script:IdLabels.Keys)) {
+        $col = $n % 3
+        Add-Tile $hw $k.ToLower() $Script:IdLabels[$k] $(switch ($col) { 0 { '0,0,10,10' } 1 { '5,0,5,10' } default { '10,0,0,10' } })
+        $n++
+    }
     [void]$p.Children.Add($hw)
-
-    $reco = New-Card 'État de ce PC' 'Vert : en ordre. Orange : à regarder, avec l''endroit où agir.'
-    $Script:RecoPanel = New-Object Windows.Controls.StackPanel
-    $Script:RecoPanel.Margin = '0,10,0,0'
-    [void]$reco.Body.Children.Add($Script:RecoPanel)
-    [void]$p.Children.Add($reco.Card)
-
-    $tools = New-Card 'En savoir plus sur ce PC' 'Le résultat s''affiche dans la zone « Sortie en direct » en bas de la fenêtre.'
-    Add-Row $tools.Body 'État détaillé des réglages' 'Affiche chaque réglage et sa valeur actuelle.' '' 'n' @((New-Btn 'Afficher' (New-Spec 'opt' 'Show-State' 'État des optimisations')))
-    Add-Row $tools.Body 'Profil matériel détecté' 'CPU, RAM, GPU, NVMe, Wi-Fi et écran, avec les points d''attention.' '' 'n' @((New-Btn 'Afficher' (New-Spec 'opt' 'Show-HardwareProfile' 'Profil matériel')))
-    Add-Row $tools.Body 'Informations système et santé des disques' '' '' 'n' @((New-Btn 'Afficher' (New-Spec 'maint' 'Get-SystemSummary' 'Informations système')))
-    [void]$p.Children.Add($tools.Card)
 
     # ---- Mise à jour de la Toolbox (dépôt GitHub)
     $upc = New-Card ('BJMPC Toolbox ' + $Script:AppVersion) 'Vérifie s''il existe une version plus récente sur GitHub. La mise à jour contrôle les fichiers téléchargés (présents, sans erreur de syntaxe, bonne version) et archive d''abord la version en place dans le dossier _Archive.'
     $chk = New-Spec 'tools' '' ''
     $chk.CodeFn = { 'Get-ToolboxUpdate -Current ' + (ConvertTo-PsLiteral ([string]$Script:AppVersion)) }
+    $Script:UpdCheckSpec = $chk
     $chk.OnDone = { param($r) try { if ($r.Error) { $Script:UpdNote.Text = 'Vérification impossible (Internet ?) : ' + [string]$r.Error } elseif ($r.Newer) { $Script:UpdNote.Text = ('Version {0} disponible (en place : {1}).' -f $r.Latest, $r.Current) } else { $Script:UpdNote.Text = ('À jour ({0}).' -f $r.Current) } } catch {} }
     $ins = New-Spec 'tools' '' 'Mise à jour de la Toolbox'
     $ins.CodeFn = { 'Install-ToolboxUpdate -Root ' + (ConvertTo-PsLiteral ([string]$Script:Root)) + ' -Current ' + (ConvertTo-PsLiteral ([string]$Script:AppVersion)) }
@@ -1298,8 +1340,9 @@ function Build-Dashboard {
 }
 
 # ---------------------------------------------------------------- Outils et diagnostics
-function Build-Tools {
-    $p = New-Page 'tools' 'Diagnostics' 'Mesures, rapports et inventaires : rien n''est modifié ici. Les actions qui corrigent sont dans les deux onglets voisins.'
+function Add-DiagnosticCards {
+    # Cartes de diagnostic (lecture seule) de la page Réparer > Dépannage et diagnostic.
+    param($p)
     function ToolSpec { param([string]$Code, [string]$Title, [string]$Confirm = '') return (New-Spec 'tools' $Code $Title @{} $Confirm) }
 
     $hw = New-Card 'Matériel' 'Santé des disques, erreurs système liées au matériel, rapports énergétiques.' 'Lecture seule' 'g'
@@ -1319,6 +1362,7 @@ function Build-Tools {
 
     $sc = New-Card 'Sécurité et mises à jour' 'Contrôle de l''état de protection du PC, sans rien modifier.' 'Lecture seule' 'g'
     Add-Row $sc.Body 'Audit de sécurité' 'TPM, Secure Boot, BitLocker, Defender, pare-feu, UAC, SMBv1, Bureau à distance, redémarrage en attente, espace libre.' '' 'n' @((New-Btn 'Lancer l''audit' (ToolSpec 'Get-SecurityAudit' 'Audit de sécurité') -Primary))
+    Add-Row $sc.Body 'Analyse antivirus rapide (Defender)' 'Met à jour les signatures puis analyse les emplacements sensibles.' '' 'n' @((New-Btn 'Analyser' (New-Spec 'maint' 'Invoke-DefenderScan' 'Analyse Defender')))
     Add-Row $sc.Body 'Mises à jour Windows en attente' 'Liste des mises à jour disponibles (recherche d''environ une minute).' '' 'n' @((New-Btn 'Rechercher' (ToolSpec 'Get-PendingUpdates' 'Mises à jour Windows')))
     [void]$p.Children.Add($sc.Card)
 
@@ -1340,7 +1384,7 @@ function Build-Maintenance {
     $seqBtn = New-Btn 'Lancer la séquence complète' $seqSpec -Primary
     $seqBtn.HorizontalAlignment = 'Left'; $seqBtn.Margin = '0,12,0,0'
     [void]$seq.Body.Children.Add($seqBtn)
-    Add-Row $seq.Body '1. DISM : image Windows' 'CheckHealth et ScanHealth (lecture seule) ; la réparation RestoreHealth nécessite Internet.' '' 'n' @(
+    Add-Row $seq.Body '1. DISM : image Windows' 'CheckHealth (quelques secondes) : si l''image est saine, rien d''autre n''est lancé ; si une altération est signalée, RestoreHealth répare directement (Internet nécessaire), sans ScanHealth.' '' 'n' @(
         (New-Btn 'Vérifier seulement' (New-Spec 'maint' 'Invoke-DISM' 'DISM (vérification)' @{ 'RestoreHealth' = 'no' })),
         (New-Btn 'Vérifier et réparer' (New-Spec 'maint' 'Invoke-DISM' 'DISM (vérification et réparation)' @{ 'RestoreHealth' = 'yes' })))
     Add-Row $seq.Body '2. SFC : fichiers système' '/scannow, de 10 à 30 minutes. Détails dans CBS.log.' '' 'n' @((New-Btn 'Lancer' (New-Spec 'maint' 'Invoke-SFC' 'SFC')))
@@ -1364,7 +1408,21 @@ function Build-Maintenance {
     [void]$p.Children.Add($rst.Card)
 
     # Deuxième onglet de la section Réparer : les petites actions du quotidien.
-    $p = New-Page 'care' 'Nettoyage et dépannage' 'Libérer de la place et régler les petits soucis courants, sans toucher aux fichiers personnels.'
+    $p = New-Page 'care' 'Dépannage et diagnostic' 'Bilan rapide, petits dépannages du quotidien et diagnostics en lecture seule (matériel, réseau, sécurité, système). Le nettoyage du disque est dans Optimisation et confidentialité > Stockage.'
+
+    $hc = New-Card 'Bilan rapide' 'Sauvegardes, points de restauration, place libre, santé des disques, redémarrage en attente, plantages récents. Vert : en ordre ; orange : à regarder, avec l''endroit où agir.' 'Lecture seule' 'g'
+    $hb = New-Object Windows.Controls.WrapPanel
+    $hb.Margin = '-8,10,0,0'
+    [void]$hb.Children.Add((New-Btn 'Faire le bilan' @{ Fn = { Refresh-Health } } -Primary))
+    [void]$hb.Children.Add((New-Btn 'État détaillé des réglages' (New-Spec 'opt' 'Show-State' 'État des optimisations')))
+    [void]$hc.Body.Children.Add($hb)
+    $Script:HealthNote = New-Text 'Cliquez sur « Faire le bilan ».' 13 '#9298A3' 'Normal' -Wrap
+    $Script:HealthNote.Margin = '0,8,0,0'
+    [void]$hc.Body.Children.Add($Script:HealthNote)
+    $Script:HealthPanel = New-Object Windows.Controls.StackPanel
+    $Script:HealthPanel.Margin = '0,4,0,0'
+    [void]$hc.Body.Children.Add($Script:HealthPanel)
+    [void]$p.Children.Add($hc.Card)
 
     $dp = New-Card 'Dépannage rapide' 'Petites actions courantes en atelier.' 'Modifie le système' 'w'
     Add-Row $dp.Body 'Redémarrer l''Explorateur' 'Règle les problèmes de barre des tâches, de menu Démarrage ou de bureau figé. L''écran clignote une seconde.' '' 'n' @((New-Btn 'Redémarrer' (New-Spec 'tools' 'Restart-ExplorerShell' 'Explorateur Windows')))
@@ -1373,6 +1431,7 @@ function Build-Maintenance {
     Add-Row $dp.Body 'Diagnostic de la mémoire (RAM)' 'Ouvre l''outil Windows, qui propose de redémarrer le PC pour tester la mémoire.' 'Redémarrage' 'n' @((New-Btn 'Ouvrir' (New-Spec 'tools' 'Start-MemoryDiagnostic' 'Diagnostic de la mémoire')))
     Add-Row $dp.Body 'Vider le cache DNS' 'Utile après un changement de DNS ou un site inaccessible.' '' 'n' @((New-Btn 'Vider' (New-Spec 'tools' 'Clear-DnsCache' 'Cache DNS')))
     [void]$p.Children.Add($dp.Card)
+    Add-DiagnosticCards $p
 
     # ---- Section Imprimantes : page « Blocages et nettoyage »
     $pp = New-Page 'printers' 'Imprimantes' 'File d''impression bloquée, Word ou Excel figés par une imprimante disparue, imprimantes et ports morts. Une sauvegarde complète des imprimantes est faite avant toute suppression.'
@@ -1484,20 +1543,6 @@ function Build-Maintenance {
     [void]$p.Children.Add($ac.Card)
 
 
-    $ent = New-Card 'Entretien'
-    Add-Row $ent.Body 'Nettoyage' 'Fichiers temporaires, corbeille, magasin de composants.' '' 'n' @((New-Btn 'Nettoyer' (New-Spec 'maint' 'Invoke-Cleanup' 'Nettoyage')))
-    $wo = New-Check 'Supprimer aussi l''ancienne installation de Windows (Windows.old) : retour à la version précédente impossible ensuite' $false
-    $wo.Margin = '0,10,0,0'
-    $woSpec = New-Spec 'tools' 'Invoke-DiskCleanup' 'Nettoyage de disque Windows'
-    $woSpec.CodeFn = { if ($wo.IsChecked) { 'Invoke-DiskCleanup -WindowsOld' } else { 'Invoke-DiskCleanup' } }.GetNewClosure()
-    $woSpec.ConfirmFn = { if ($wo.IsChecked) { 'Windows.old sera supprimé définitivement : vous ne pourrez plus revenir à la version précédente de Windows. Continuer ?' } else { '' } }.GetNewClosure()
-    Add-Row $ent.Body 'Nettoyage de disque Windows' 'Outil officiel avec une sélection prudente (fichiers temporaires, caches, journaux). Téléchargements, corbeille et vidages mémoire ne sont jamais touchés. Une fenêtre de Windows s''ouvre pendant le nettoyage.' '' 'n' @((New-Btn 'Nettoyer' $woSpec))
-    [void]$ent.Body.Children.Add($wo)
-    Add-Row $ent.Body 'Caches des navigateurs' 'Edge, Chrome, Brave, Firefox : dossiers de cache uniquement. Historique, cookies et mots de passe conservés. Fermez les navigateurs avant.' '' 'n' @((New-Btn 'Vider' (New-Spec 'tools' 'Clear-BrowserCaches' 'Caches des navigateurs' @{} 'Les navigateurs ouverts doivent être fermés pour que leurs caches soient vidés. Continuer ?')))
-    Add-Row $ent.Body 'Caches de shaders (jeux)' 'Utile après un changement de pilote graphique ou en cas de saccades et de plantages dans un jeu. Les caches DirectX, NVIDIA et AMD sont reconstruits au prochain lancement des jeux ; seuls des fichiers temporaires sont supprimés.' '' 'n' @((New-Btn 'Vider' (New-Spec 'tools' 'Clear-ShaderCache' 'Caches de shaders')))
-    Add-Row $ent.Body 'Compte résiduel defaultuser0' 'Laissé par certaines installations de Windows. Supprime le compte seulement, jamais de dossier.' '' 'n' @((New-Btn 'Supprimer' (New-Spec 'tools' 'Remove-DefaultUser0' 'Compte defaultuser0' @{} 'Supprimer le compte utilisateur résiduel defaultuser0 ? Cette suppression ne peut pas être annulée par le Journal.')))
-    Add-Row $ent.Body 'Analyse Defender rapide' 'Met à jour les signatures puis analyse.' '' 'n' @((New-Btn 'Analyser' (New-Spec 'maint' 'Invoke-DefenderScan' 'Analyse Defender')))
-    [void]$p.Children.Add($ent.Card)
 }
 
 # ---------------------------------------------------------------- Gaming
@@ -1613,7 +1658,7 @@ function Build-Network {
     Add-Row $o.Body 'Google' '8.8.8.8 · très rapide, mais Google voit vos requêtes' '' 'n' @((New-Btn 'Appliquer' (& $mkDns 'google' 'DNS Google')))
     Add-Row $o.Body 'OpenDNS' '208.67.222.222 · filtrage de base (Cisco)' '' 'n' @((New-Btn 'Appliquer' (& $mkDns 'opendns' 'DNS OpenDNS')))
     [void]$p.Children.Add($o.Card)
-    $t = New-Text 'Contrôle : Paramètres > Réseau et Internet > votre connexion > Propriétés : les serveurs DNS doivent indiquer « Chiffré ». Tests de latence et de perte : Réparer > Diagnostics.' 13 '#9298A3' 'Normal' -Wrap
+    $t = New-Text 'Contrôle : Paramètres > Réseau et Internet > votre connexion > Propriétés : les serveurs DNS doivent indiquer « Chiffré ». Tests de latence et de perte : Réparer > Dépannage et diagnostic.' 13 '#9298A3' 'Normal' -Wrap
     [void]$p.Children.Add($t)
 }
 
@@ -1699,6 +1744,21 @@ function Build-System {
     [void]$nb.Children.Add((New-Btn 'Revenir au pilote standard' (New-Spec 'opt' 'Disable-NativeNvme' 'Pilote NVMe standard' @{} '' $Script:AfterChange)))
     [void]$n.Body.Children.Add($nb)
     [void]$p.Children.Add($n.Card)
+
+    # Nettoyage (déplacé depuis Réparer en 3.2)
+    $ent = New-Card 'Nettoyage' 'Libérer de la place sans toucher aux fichiers personnels.'
+    Add-Row $ent.Body 'Nettoyage' 'Fichiers temporaires, corbeille, magasin de composants.' '' 'n' @((New-Btn 'Nettoyer' (New-Spec 'maint' 'Invoke-Cleanup' 'Nettoyage')))
+    $wo = New-Check 'Supprimer aussi l''ancienne installation de Windows (Windows.old) : retour à la version précédente impossible ensuite' $false
+    $wo.Margin = '0,10,0,0'
+    $woSpec = New-Spec 'tools' 'Invoke-DiskCleanup' 'Nettoyage de disque Windows'
+    $woSpec.CodeFn = { if ($wo.IsChecked) { 'Invoke-DiskCleanup -WindowsOld' } else { 'Invoke-DiskCleanup' } }.GetNewClosure()
+    $woSpec.ConfirmFn = { if ($wo.IsChecked) { 'Windows.old sera supprimé définitivement : vous ne pourrez plus revenir à la version précédente de Windows. Continuer ?' } else { '' } }.GetNewClosure()
+    Add-Row $ent.Body 'Nettoyage de disque Windows' 'Outil officiel avec une sélection prudente (fichiers temporaires, caches, journaux). Téléchargements, corbeille et vidages mémoire ne sont jamais touchés. Une fenêtre de Windows s''ouvre pendant le nettoyage.' '' 'n' @((New-Btn 'Nettoyer' $woSpec))
+    [void]$ent.Body.Children.Add($wo)
+    Add-Row $ent.Body 'Caches des navigateurs' 'Edge, Chrome, Brave, Firefox : dossiers de cache uniquement. Historique, cookies et mots de passe conservés. Fermez les navigateurs avant.' '' 'n' @((New-Btn 'Vider' (New-Spec 'tools' 'Clear-BrowserCaches' 'Caches des navigateurs' @{} 'Les navigateurs ouverts doivent être fermés pour que leurs caches soient vidés. Continuer ?')))
+    Add-Row $ent.Body 'Caches de shaders (jeux)' 'Utile après un changement de pilote graphique ou en cas de saccades et de plantages dans un jeu. Les caches DirectX, NVIDIA et AMD sont reconstruits au prochain lancement des jeux ; seuls des fichiers temporaires sont supprimés.' '' 'n' @((New-Btn 'Vider' (New-Spec 'tools' 'Clear-ShaderCache' 'Caches de shaders')))
+    Add-Row $ent.Body 'Compte résiduel defaultuser0' 'Laissé par certaines installations de Windows. Supprime le compte seulement, jamais de dossier.' '' 'n' @((New-Btn 'Supprimer' (New-Spec 'tools' 'Remove-DefaultUser0' 'Compte defaultuser0' @{} 'Supprimer le compte utilisateur résiduel defaultuser0 ? Cette suppression ne peut pas être annulée par le Journal.')))
+    [void]$p.Children.Add($ent.Card)
 
     $t = New-Text 'Volontairement absent : cache d''écriture forcé, vidage du cache désactivé, mode « meilleures performances » des clés USB et noms courts 8.3 : ces réglages font perdre des données au moindre débranchement ou coupure, ou cassent d''anciens logiciels.' 12.5 '#9298A3' 'Normal' -Wrap
     $t.Margin = '0,4,0,0'
@@ -5277,9 +5337,8 @@ function Test-SummarySelf {
 try {
     # Sections ; chaque onglet est une page (clé de page, libellé).
     Add-Section 'home' 'Accueil' ([string][char]0xE80F) @(@('dash', 'Vue d''ensemble'), @('summary', 'Résumé pour le client'))
-    Add-Section 'repair' 'Réparer' ([string][char]0xE90F) @(@('events', 'Réparation automatique'), @('maint', 'Réparer Windows'), @('care', 'Nettoyage et dépannage'), @('tools', 'Diagnostics'))
-    Add-Section 'optim' 'Optimiser' ([string][char]0xE945) @(@('gaming', 'Jeux et alimentation'), @('net', 'Réseau et DNS'), @('sys', 'Stockage'))
-    Add-Section 'privacy' 'Confidentialité' ([string][char]0xE72E) @(@('priv', 'Télémétrie, publicités et IA'), @('privfw', 'Pare-feu'))
+    Add-Section 'repair' 'Réparer' ([string][char]0xE90F) @(@('events', 'Réparation automatique'), @('maint', 'Réparer Windows'), @('care', 'Dépannage et diagnostic'))
+    Add-Section 'optim' 'Optimisation et confidentialité' ([string][char]0xE945) @(@('gaming', 'Jeux et alimentation'), @('net', 'Réseau et DNS'), @('sys', 'Stockage'), @('priv', 'Confidentialité'), @('privfw', 'Pare-feu'))
     Add-Section 'perso' 'Personnalisation et divers' ([string][char]0xE771) @(@('boot', 'Démarrage'), @('photos', 'Doublons de photos'), @('display', 'Affichage et OLED'), @('ui', 'Interface et Explorateur'), @('winset', 'Mises à jour et sécurité'))
     Add-Section 'print' 'Imprimantes' ([string][char]0xE749) @(@('printers', 'Blocages et nettoyage'), @('prndrv', 'Pilotes'))
     Add-Section 'soft' 'Logiciels et pilotes' ([string][char]0xE71D) @(@('apps', 'Applications'), @('drivers', 'Pilotes'))
@@ -5289,7 +5348,6 @@ try {
     Build-Summary
     Build-Events
     Build-Maintenance
-    Build-Tools
     Build-Gaming
     Build-Network
     Build-System
@@ -5425,7 +5483,7 @@ if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') {
         T 'PowerShell' $true ($PSVersionTable.PSVersion.ToString())
         T 'Moteurs chargés' (-not $Script:EngineError) ([string]$Script:EngineError)
         T 'Catalogues' (-not $Script:CatalogError -and $Script:TweakCatalog.Count -gt 50 -and $Script:AppCatalog.Count -gt 300) ("réglages={0} apps={1} {2}" -f $Script:TweakCatalog.Count, $Script:AppCatalog.Count, $Script:CatalogError)
-        T 'Pages' ($Script:Pages.Count -ge 15 -and $Script:Sections.Count -eq 8 -and -not $Script:Pages.ContainsKey('registry') -and $Script:Pages.ContainsKey('privfw') -and $Script:Pages.ContainsKey('prndrv')) ("pages={0} onglets={1} sections={2}" -f $Script:Pages.Count, $Script:NavItems.Count, $Script:Sections.Count)
+        T 'Pages' ($Script:Pages.Count -ge 15 -and $Script:Sections.Count -eq 7 -and -not $Script:Pages.ContainsKey('registry') -and -not $Script:Pages.ContainsKey('tools') -and $Script:Pages.ContainsKey('privfw') -and $Script:Pages.ContainsKey('prndrv')) ("pages={0} onglets={1} sections={2}" -f $Script:Pages.Count, $Script:NavItems.Count, $Script:Sections.Count)
         foreach ($k in @($Script:Pages.Keys | Sort-Object)) { if (-not $Script:NavItems.ContainsKey($k)) { T "Navigation $k" $false 'page sans onglet' } }
         foreach ($k in @($Script:NavItems.Keys | Sort-Object)) { if (-not $Script:Pages.ContainsKey($k)) { T "Navigation $k" $false 'onglet sans page' } }
         # Chaque onglet s'ouvre et affiche bien sa page
@@ -5586,9 +5644,11 @@ Set-BackupResult $res
         T 'Appareils fantômes (analyse + liste)' (Wait-Run 120) ("fantômes={0}" -f $Script:GhostChecks.Count)
         Start-Run -Engine 'tools' -Code 'Find-DownloadedDrivers' -Title '' -OnDone { param($r) Show-DownloadedDrivers $r }
         T 'Pilotes téléchargés (recherche + liste)' (Wait-Run 120) (("trouvés={0}" -f $Script:DlBox.Items.Count))
-        $Script:DashChecks = 0
-        Start-Run -Engine 'none' -Code $Script:DashCode -Title '' -OnDone { param($r) $Script:DashChecks = @($r.Checks).Count }
-        T 'Diagnostic du tableau de bord' ((Wait-Run 120) -and $Script:DashChecks -ge 9) ("points vérifiés={0}" -f $Script:DashChecks)
+        $Script:DashChecks = 0; $Script:DashIdN = 0
+        Start-Run -Engine 'none' -Code $Script:DashCode -Title '' -OnDone { param($r) $Script:DashIdN = @($Script:IdLabels.Keys | Where-Object { $r.Info.Contains($_) -and [string]$r.Info[$_][0] }).Count }
+        T 'Accueil : fiche d''identité' ((Wait-Run 120) -and $Script:DashIdN -eq $Script:IdLabels.Count) ("rubriques remplies={0}/{1}" -f $Script:DashIdN, $Script:IdLabels.Count)
+        Start-Run -Engine 'none' -Code $Script:HealthCode -Title '' -OnDone { param($r) $Script:DashChecks = @($r.Checks).Count }
+        T 'Bilan rapide (Dépannage et diagnostic)' ((Wait-Run 120) -and $Script:DashChecks -ge 8) ("points vérifiés={0}" -f $Script:DashChecks)
         # Observateur d'événements : analyse réelle (lecture seule), liste affichée, code de réparation analysable
         $Script:Evt.Analyzed = $false
         Start-Run -Engine 'evt' -Code 'Get-EventFindings -Days 7' -Title '' -OnDone { param($r) $Script:EvtRes = $r; Show-EventFindings $r }

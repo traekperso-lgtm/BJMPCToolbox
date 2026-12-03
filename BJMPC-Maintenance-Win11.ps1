@@ -142,30 +142,35 @@ function Get-UserLocalDir {
 }
 
 function Invoke-DISM {
-    Write-Log "DISM - vérification de l'image Windows"
+    # CheckHealth seul (quelques secondes) : il lit l'état déjà connu du magasin de composants.
+    #  - sain : rien d'autre (ni ScanHealth ni RestoreHealth) ;
+    #  - altération signalée (réparable ou non) : RestoreHealth directement, qui analyse et répare en une passe ;
+    #  - état non déterminé : RestoreHealth proposé par précaution.
+    Write-Log "DISM - vérification de l'image Windows (CheckHealth)"
     Invoke-Native 'DISM.exe' '/Online /Cleanup-Image /CheckHealth'
-    Invoke-Native 'DISM.exe' '/Online /Cleanup-Image /ScanHealth'
-    $scanOut  = [string]$Script:LastNativeOutput
-    $scanCode = $Script:LastNativeCode
-    # Magasin de composants sain : aucune réparation à proposer (gain de temps)
-    $sain = $null
-    if ($scanOut -match 'Aucune alt.{1,3}ration|No component store corruption detected') { $sain = $true }
-    elseif ($scanOut -match 'r.parable|repairable|is repairable|corrupt') { $sain = $false }
-    if ($null -eq $sain) {
+    $out  = [string]$Script:LastNativeOutput
+    $code = $Script:LastNativeCode
+    $etat = $null
+    if ($out -match 'Aucune alt.{1,3}ration|No component store corruption detected') { $etat = 'Healthy' }
+    elseif ($out -match 'ne peut pas .tre r.par|cannot be repaired') { $etat = 'NonRepairable' }
+    elseif ($out -match 'est r.parable|is repairable') { $etat = 'Repairable' }
+    if (-not $etat) {
         # Texte non reconnu (autre langue) : état lu via l'API, indépendante de la langue
-        try {
-            $st = [string](Repair-WindowsImage -Online -CheckHealth -ErrorAction Stop).ImageHealthState
-            if ($st -eq 'Healthy') { $sain = $true } elseif ($st) { $sain = $false }
-        } catch { }
+        try { $etat = [string](Repair-WindowsImage -Online -CheckHealth -ErrorAction Stop).ImageHealthState } catch { }
     }
-    if ($sain -eq $true -and $scanCode -eq 0) {
-        Write-Log "Magasin de composants sain : aucune altération détectée, réparation (RestoreHealth) inutile" 'OK'
-        return
+    switch ($etat) {
+        'Healthy' {
+            if ($code -eq 0) { Write-Log "Image Windows saine : aucune altération signalée, ni ScanHealth ni RestoreHealth nécessaires" 'OK'; return }
+            Write-Log "Image signalée saine mais DISM a renvoyé le code $code : réparation proposée par précaution" 'WARN'
+        }
+        'Repairable'    { Write-Log "Altération signalée et réparable : RestoreHealth suffit (ScanHealth inutile)" 'WARN' }
+        'NonRepairable' { Write-Log "Altération signalée comme non réparable sur place : RestoreHealth tente quand même avec Windows Update ; en cas d'échec, réparation par réinstallation sur place (ISO, conserve fichiers et applications)" 'WARN' }
+        default         { Write-Log "État de l'image non déterminé : réparation proposée par précaution" 'WARN' }
     }
-    if ($sain -eq $true) { Write-Log "Magasin de composants signalé sain mais DISM a renvoyé le code $scanCode : réparation proposée par précaution" 'WARN' }
-    elseif ($null -eq $sain) { Write-Log "État du magasin de composants non déterminé : réparation proposée par précaution" 'WARN' }
     if (Confirm-Action "Lancer la réparation (RestoreHealth, nécessite Internet/Windows Update) ?") {
         Invoke-Native 'DISM.exe' '/Online /Cleanup-Image /RestoreHealth'
+        if ($Script:LastNativeCode -eq 0) { Write-Log "RestoreHealth terminé : lancez ensuite SFC pour réparer les fichiers système avec l'image corrigée" 'OK' }
+        else { Write-Log "RestoreHealth a renvoyé le code $($Script:LastNativeCode) (détails : $env:windir\Logs\DISM\dism.log)" 'WARN' }
     }
 }
 

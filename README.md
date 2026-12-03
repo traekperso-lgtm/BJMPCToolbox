@@ -2,7 +2,7 @@
 
 🇫🇷 [Français](#-français) · 🇬🇧 [English](#-english)
 
-> **Version 3.1.2** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
+> **Version 3.2** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
 
 ---
 
@@ -21,6 +21,13 @@ Elle est écrite en Windows PowerShell 5.1 (interface WPF), sans installation : 
 - **Sauvegarde automatique des fichiers du client** vers un autre disque, à la demande ou planifiée.
 - **Optimisations dépassées retirées** : Nagle, priorités MMCSS, SysMain désactivé, services « inutiles », Win32PrioritySeparation, compression mémoire, désactivation de HVCI… Elles n'apportent rien de mesurable sur Windows 11 aujourd'hui, ou retirent une protection.
 - **Pilotes revus en profondeur** : entre deux familles de pilotes d'une même puce, c'est la date qui départage (comme le fait Windows), plus le seul numéro de version ; retour arrière réel après une mise à jour.
+
+### Nouveautés de la version 3.2
+
+- **Accueil** : uniquement la fiche d'identité du PC (appareil, n° de série, carte mère et BIOS, Windows et activation, processeur, mémoire, carte graphique, disques, réseau, TPM / Secure Boot / BitLocker), bouton « Copier la fiche », et la mise à jour de la Toolbox (recherche automatique au lancement, rien n'est téléchargé sans clic). Plus de réglages recommandés ni de note sur 10.
+- **Optimisation et confidentialité** : une seule section (Jeux et alimentation, Réseau et DNS, Stockage, Confidentialité, Pare-feu). Le nettoyage du disque passe dans Stockage.
+- **Réparer > Dépannage et diagnostic** : bilan rapide, dépannage du quotidien et tous les diagnostics (l'onglet Diagnostics disparaît).
+- **DISM** : CheckHealth seul ; image saine = rien d'autre ; altération signalée = RestoreHealth directement (plus de ScanHealth).
 
 ### Nouveautés de la version 3.1.2
 
@@ -193,7 +200,7 @@ BJMPC Toolbox est distribuée sous la licence [PolyForm Noncommercial 1.0.0](LIC
 
 ### Retours
 
-Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.1.2) et, si possible, le journal de `C:\BJMPC-Logs\`.
+Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.2) et, si possible, le journal de `C:\BJMPC-Logs\`.
 
 ---
 
@@ -212,6 +219,13 @@ It is written in Windows PowerShell 5.1 (WPF UI) and needs no installation: laun
 - **Automatic backup of the customer's files** to another disk, on demand or scheduled.
 - **Outdated tweaks removed**: Nagle, MMCSS priorities, disabling SysMain, "useless" services, Win32PrioritySeparation, memory compression, disabling HVCI… They bring nothing measurable on today's Windows 11, or remove a protection.
 - **Drivers reviewed in depth**: between two driver families for the same chip, the date decides (as Windows does), no longer the version number alone; a real rollback after an update.
+
+### What's new in version 3.2
+
+- **Home**: device identity card only (model, serial, board and BIOS, Windows and activation, CPU, RAM, GPU, disks, network, TPM / Secure Boot / BitLocker), "Copy card" button, and Toolbox update (checked at start-up, nothing downloaded without a click). No more recommended settings or score.
+- **Optimisation & privacy** merged into one section; disk cleanup moved to Storage.
+- **Repair > Troubleshooting & diagnostics**: quick health check, everyday fixes and all diagnostics.
+- **DISM**: CheckHealth only; healthy = done; corruption reported = RestoreHealth directly (no ScanHealth).
 
 ### What's new in version 3.1.2
 
