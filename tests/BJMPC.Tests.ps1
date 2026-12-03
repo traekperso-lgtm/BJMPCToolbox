@@ -341,6 +341,28 @@ $Sync.Result = @{ Found = @($found | Where-Object { $_ -like '*BJTestGame*' }); 
     }
 }
 
+Describe 'Assistant IA : installation' {
+    It 'Choisit le bon fichier de modèle et lit l''état sans rien modifier' {
+        $r = Invoke-Engine 'tools' @'
+$Script:LogFile = Join-Path $env:TEMP 'bjmpc-test-ai.log'
+$tree = @(
+    [pscustomobject]@{ type = 'file'; path = 'Qwen3.5-4B-Q8_0.gguf'; size = 4600 },
+    [pscustomobject]@{ type = 'file'; path = 'mmproj-Qwen3.5-4B-Q4_K_M.gguf'; size = 600 },
+    [pscustomobject]@{ type = 'file'; path = 'Qwen3.5-4B-Q4_K_M.gguf'; size = 2800 },
+    [pscustomobject]@{ type = 'file'; path = 'Qwen3.5-4B-UD-Q4_K_XL.gguf'; size = 2900 },
+    [pscustomobject]@{ type = 'directory'; path = 'BF16'; size = 0 })
+$f = Select-AiGgufFile $tree 'Q4_K_M'
+$existed = Test-Path -LiteralPath $Script:AiDir
+Get-AiState
+$Sync.Result = @{ File = [string]$f.path; State = $Sync.Result; Created = ((Test-Path -LiteralPath $Script:AiDir) -and -not $existed) }
+'@
+        $r.Errors | Should -BeNullOrEmpty
+        $r.Result.File | Should -Be 'Qwen3.5-4B-Q4_K_M.gguf'
+        $r.Result.State.RamGB | Should -BeGreaterThan 0
+        $r.Result.Created | Should -BeFalse
+    }
+}
+
 Describe 'Windows Search et SysMain : diagnostic' {
     It 'Le diagnostic tourne sans erreur et ne modifie rien' {
         $before = @(Get-Service WSearch, SysMain -ErrorAction SilentlyContinue | ForEach-Object { '{0}={1}' -f $_.Name, $_.StartType })

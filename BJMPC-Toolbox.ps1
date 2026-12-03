@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.2.2'
+$Script:AppVersion = '3.3'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -102,6 +102,7 @@ $Script:Sync = [hashtable]::Synchronized(@{
     Cancel       = $false
     Reboot       = $false
     Result       = $null
+    Capture      = $null
     Diag         = [hashtable]::Synchronized(@{})
     LogFile      = $Script:LogFile
     Root         = $Script:Root
@@ -169,6 +170,7 @@ function Write-Host {
     # Les menus numérotés du script sont inutiles quand l'interface a déjà fait le choix.
     if (($Sync.Auto.Count -gt 0 -or $null -ne $Sync.AutoDefault) -and $t -match '^\s*\d+\)\s') { return }
     $Sync.Queue.Enqueue([pscustomobject]@{ K = 'log'; T = $t; C = [string]$ForegroundColor })
+    if ($null -ne $Sync.Capture) { [void]$Sync.Capture.Add($t) }
 }
 function Clear-Host { }
 function Out-Host {
@@ -829,6 +831,7 @@ function Show-Page {
     elseif ($Key -eq 'history') { Refresh-History }
     elseif ($Key -eq 'summary') { Refresh-Measures }
     elseif ($Key -eq 'events') { if (-not $Script:Evt.Analyzed -and -not $Script:Run -and -not $Script:EngineError) { Start-EventAnalysis } }
+    elseif ($Key -eq 'ai') { if (-not $Script:Ai.State -and -not $Script:Run -and -not $Script:EngineError -and -not $env:BJMPC_SELFTEST) { Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($r) Show-AiState $r } } }
 }
 
 # ---------------------------------------------------------------- Console
@@ -1060,6 +1063,7 @@ function Update-Ui {
         elseif ($item.K -eq 'prompt') { $Script:Timer.Stop(); try { Resolve-Prompt } finally { $Script:Timer.Start() } }
     }
     if ($Script:Run -and $Script:Run.Handle.IsCompleted -and $Script:Sync.Queue.IsEmpty) { Complete-Run }
+    try { Update-AiUi } catch { Write-Crash ("Assistant : " + $_.Exception.ToString()) }
     # Surveillance en direct : nouveaux constats envoyés par le fil de surveillance
     $ev = $null; $m = 0
     while ($m -lt 40 -and $Script:Sync.EvtQueue.TryDequeue([ref]$ev)) { $m++; try { Add-LiveEvent $ev } catch { Write-Crash ("Surveillance : " + $_.Exception.ToString()) } }
@@ -4262,6 +4266,7 @@ $Script:PlainMap = @(
     @{ K = '^Get-PrinterDiagnostic'; C = 'skip'; T = '' }
     @{ K = '^Get-StorageReport|^Show-NvmeState'; C = 'skip'; T = '' }
     @{ K = '^Get-TelemetryFirewallReport|^Get-OutboundAppsReport'; C = 'skip'; T = '' }
+    @{ K = '^Get-AiState|^Install-Ai|^Remove-AiFiles'; C = 'skip'; T = '' }
     @{ K = '^Get-NvidiaState|^Start-NvidiaApp|^Stop-NvidiaServices|^Get-IntelWuDowngrades'; C = 'skip'; T = '' }
     @{ K = '^Hide-IntelWuDowngrades'; C = 'repar'; T = 'Nous avons empêché Windows Update de remplacer certains pilotes Intel par des versions plus anciennes.' }
     @{ K = '^Show-IntelWuDowngrades'; C = 'skip'; T = '' }
@@ -5372,12 +5377,482 @@ function Test-SummarySelf {
 
 #endregion
 
+# ================================================================ ASSISTANT IA (local)
+#region Assistant IA
+# L'assistant ne lance jamais de commande libre : il ne peut appeler QUE les actions de la Toolbox listées ici, par le
+# même chemin qu'un clic (journal, résumé client, annulation). Diagnostics : lancés seuls. Réparations : accord demandé
+# à chaque fois, sauf celles marquées sans risque si l'option « réparations sans risque » est cochée.
+$Script:AiTools = @(
+    @{ N = 'bilan_pc'; L = 'Bilan du PC'; E = 'maint'; C = 'Get-SystemSummary'; K = 'read'; D = 'Résumé du PC : version de Windows, processeur, mémoire, disques et place libre.' }
+    @{ N = 'erreurs_windows'; L = 'Erreurs relevées par Windows (7 jours)'; E = 'evt'; C = 'Get-EventFindings -Days 7'; K = 'read'; D = 'Lit les journaux de Windows des 7 derniers jours (Système, Application, Defender) et donne pour chaque erreur la cause probable et la correction connue. Premier réflexe pour plantages, écrans bleus, lenteurs, périphériques qui décrochent.' }
+    @{ N = 'sante_disques'; L = 'Santé des disques'; E = 'tools'; C = 'Get-StorageHealth'; K = 'read'; D = 'État SMART des disques : santé, température, usure du SSD, erreurs de lecture et d''écriture.' }
+    @{ N = 'erreurs_materielles'; L = 'Erreurs matérielles (30 jours)'; E = 'tools'; C = 'Get-HardwareErrors -Days 30'; K = 'read'; D = 'Erreurs matérielles (WHEA, disque, mémoire, arrêts brutaux) des 30 derniers jours.' }
+    @{ N = 'stockage'; L = 'Disques et stockage'; E = 'opt'; C = 'Get-StorageReport'; K = 'read'; D = 'Type de disques, pilote utilisé, TRIM, place libre, réglages d''économie d''énergie du stockage.' }
+    @{ N = 'test_connexion'; L = 'Qualité de la connexion'; E = 'tools'; C = 'Test-NetworkQuality'; K = 'read'; D = 'Teste le routeur, Internet et le DNS (pertes, latence). Pour « pas d''Internet », « connexion lente », « sites qui ne s''ouvrent pas ».' }
+    @{ N = 'wifi'; L = 'Wi-Fi'; E = 'tools'; C = 'Get-WifiInfo'; K = 'read'; D = 'Réseau Wi-Fi actuel, signal, canal et débit.' }
+    @{ N = 'audit_securite'; L = 'Audit de sécurité'; E = 'tools'; C = 'Get-SecurityAudit'; K = 'read'; D = 'Antivirus, pare-feu, TPM, Secure Boot, BitLocker, UAC, redémarrage en attente, place libre.' }
+    @{ N = 'mises_a_jour_windows'; L = 'Mises à jour Windows en attente'; E = 'tools'; C = 'Get-PendingUpdates'; K = 'read'; D = 'Liste les mises à jour Windows disponibles (environ une minute).' }
+    @{ N = 'programmes_demarrage'; L = 'Programmes au démarrage'; E = 'tools'; C = 'Get-StartupItems'; K = 'read'; D = 'Programmes lancés au démarrage de Windows (cause fréquente de lenteur au démarrage).' }
+    @{ N = 'analyse_pilotes'; L = 'Analyse des pilotes'; E = 'tools'; C = 'Get-DriverAnalysis'; K = 'read'; D = 'Pilotes en erreur, manquants ou anciens, et ce que propose Windows Update (quelques minutes).' }
+    @{ N = 'imprimantes'; L = 'Imprimantes'; E = 'tools'; C = 'Get-PrinterDiagnostic'; K = 'read'; D = 'État des imprimantes, file d''attente, connexion, spouleur.' }
+    @{ N = 'recherche_et_sysmain'; L = 'Windows Search et SysMain'; E = 'maint'; C = 'Get-SearchSysMainState'; K = 'read'; D = 'Dit si la recherche Windows et SysMain sont désactivés ou supprimés.' }
+    @{ N = 'nvidia'; L = 'Carte NVIDIA'; E = 'opt'; C = 'Get-NvidiaState -Seconds 10'; K = 'read'; D = 'Pilote NVIDIA, services et écritures sur le SSD (seulement si le PC a une carte NVIDIA).' }
+    @{ N = 'applications_a_jour'; L = 'Applications à mettre à jour'; E = 'tools'; C = 'Get-WingetUpdates'; K = 'read'; D = 'Applications installées qui ont une mise à jour disponible.' }
+    @{ N = 'reparer_image_windows'; L = 'Vérifier et réparer l''image de Windows (DISM)'; E = 'maint'; C = 'Invoke-DISM'; A = @{ 'RestoreHealth' = 'yes' }; K = 'act'; Safe = $true; D = 'Vérifie l''image de Windows et la répare si elle est abîmée (Internet nécessaire). À faire avant les fichiers système.' }
+    @{ N = 'reparer_fichiers_systeme'; L = 'Réparer les fichiers système (SFC)'; E = 'maint'; C = 'Invoke-SFC'; K = 'act'; Safe = $true; D = 'Contrôle et répare les fichiers système de Windows (10 à 30 minutes).' }
+    @{ N = 'vider_cache_dns'; L = 'Vider le cache DNS'; E = 'tools'; C = 'Clear-DnsCache'; K = 'act'; Safe = $true; D = 'Vide le cache DNS : sites qui ne s''ouvrent plus alors qu''Internet fonctionne.' }
+    @{ N = 'reinitialiser_reseau'; L = 'Réinitialiser le réseau'; E = 'maint'; C = 'Reset-Network'; K = 'act'; Safe = $false; D = 'Remet à zéro la pile réseau (Winsock, TCP/IP). Coupe la connexion un instant ; redémarrage conseillé ensuite.' }
+    @{ N = 'reparer_windows_update'; L = 'Réparer Windows Update'; E = 'maint'; C = 'Reset-WindowsUpdate'; K = 'act'; Safe = $true; D = 'Remet à zéro les composants de Windows Update (mises à jour bloquées ou en échec).' }
+    @{ N = 'services_par_defaut'; L = 'Services essentiels par défaut'; E = 'maint'; C = 'Reset-Services'; K = 'act'; Safe = $true; D = 'Remet les services essentiels de Windows à leur démarrage d''origine.' }
+    @{ N = 'reparer_wmi'; L = 'Réparer WMI'; E = 'maint'; C = 'Repair-WMI'; K = 'act'; Safe = $false; D = 'Vérifie et répare le dépôt WMI (outils d''information système en échec).' }
+    @{ N = 'reparer_recherche'; L = 'Réparer Windows Search'; E = 'maint'; C = 'Repair-SearchService'; K = 'act'; Safe = $true; D = 'Réinstalle ou réactive la recherche Windows si elle a été désactivée ou supprimée.' }
+    @{ N = 'reconstruire_index'; L = 'Reconstruire l''index de recherche'; E = 'maint'; C = 'Reset-Search'; K = 'act'; Safe = $true; D = 'Efface et reconstruit l''index : la recherche ne trouve pas des fichiers qui existent.' }
+    @{ N = 'reparer_sysmain'; L = 'Réparer SysMain'; E = 'maint'; C = 'Repair-SysMainService'; K = 'act'; Safe = $true; D = 'Réinstalle ou réactive SysMain (préchargement des applications).' }
+    @{ N = 'reparer_store'; L = 'Réparer le Microsoft Store'; E = 'maint'; C = 'Reset-Store'; K = 'act'; Safe = $true; D = 'Vide le cache du Microsoft Store et le réenregistre.' }
+    @{ N = 'nettoyage'; L = 'Nettoyage des fichiers temporaires'; E = 'maint'; C = 'Invoke-Cleanup'; K = 'act'; Safe = $true; D = 'Supprime les fichiers temporaires et vide la corbeille système. Pour un disque presque plein.' }
+    @{ N = 'vider_file_impression'; L = 'Vider la file d''impression'; E = 'tools'; C = 'Clear-PrintQueue'; K = 'act'; Safe = $true; D = 'Vide la file d''impression bloquée et relance le spouleur.' }
+    @{ N = 'redemarrer_audio'; L = 'Redémarrer les services audio'; E = 'tools'; C = 'Restart-AudioServices'; K = 'act'; Safe = $true; D = 'Relance les services du son : plus de son, périphérique audio introuvable.' }
+    @{ N = 'redemarrer_explorateur'; L = 'Redémarrer l''Explorateur'; E = 'tools'; C = 'Restart-ExplorerShell'; K = 'act'; Safe = $true; D = 'Relance la barre des tâches et l''Explorateur figés.' }
+    @{ N = 'synchroniser_horloge'; L = 'Synchroniser l''horloge'; E = 'tools'; C = 'Sync-Clock'; K = 'act'; Safe = $true; D = 'Remet l''heure à l''heure (erreurs de certificat, sites sécurisés refusés).' }
+    @{ N = 'analyse_antivirus'; L = 'Analyse antivirus rapide'; E = 'maint'; C = 'Invoke-DefenderScan'; K = 'act'; Safe = $true; D = 'Met à jour Microsoft Defender et lance une analyse rapide.' }
+    @{ N = 'mettre_a_jour_applications'; L = 'Mettre à jour les applications'; E = 'tools'; C = 'Update-WingetApps'; K = 'act'; Safe = $false; D = 'Installe les mises à jour des applications (winget).' }
+    @{ N = 'masquer_pilotes_intel_anciens'; L = 'Masquer les pilotes Intel plus anciens'; E = 'tools'; C = 'Hide-IntelWuDowngrades'; K = 'act'; Safe = $true; D = 'Empêche Windows Update de réinstaller des pilotes Intel plus anciens que ceux en place.' }
+    @{ N = 'point_de_restauration'; L = 'Créer un point de restauration'; E = 'opt'; C = 'New-RestorePoint'; K = 'act'; Safe = $true; D = 'Crée un point de restauration système.' }
+)
+$Script:AiToolMap = @{}
+foreach ($t in $Script:AiTools) { $Script:AiToolMap[$t.N] = $t }
+$Script:AiToolDefs = @($Script:AiTools | ForEach-Object {
+    @{ type = 'function'; function = @{ name = $_.N; description = ([string]$_.D + $(if ($_.K -eq 'act') { ' [RÉPARATION : modifie le système, l''utilisateur doit l''autoriser]' } else { ' [DIAGNOSTIC : lecture seule]' })); parameters = @{ type = 'object'; properties = @{} } } }
+})
+$Script:AiSystem = @'
+Tu es l'assistant de dépannage de BJMPC Toolbox, sur un PC Windows 11. Tu travailles comme un technicien informatique prudent et méthodique :
+1. Comprends le problème décrit. S'il est trop vague, pose UNE question courte.
+2. Fais d'abord les diagnostics utiles (outils marqués DIAGNOSTIC), un ou deux à la fois, en commençant par le plus probable.
+3. N'appelle une RÉPARATION que si un diagnostic la justifie, la plus simple d'abord, une seule à la fois. L'utilisateur peut la refuser.
+4. Après une réparation, vérifie le résultat avec un diagnostic quand c'est possible.
+5. Termine par un compte rendu court : ce que tu as trouvé, ce que tu as fait, ce qu'il reste à faire (redémarrer, rappeler le technicien…).
+Règles : tu ne peux agir que par les outils fournis. N'invente jamais un résultat ni une valeur : appuie-toi uniquement sur ce que les outils ont renvoyé. Si un outil échoue ou est refusé, dis-le et propose autre chose. Si le problème sort de ce que tes outils couvrent (panne matérielle, mot de passe oublié, logiciel d'un autre éditeur, virus avéré), dis-le honnêtement et conseille de contacter le technicien BJMPC Informatique. Réponds toujours en français simple, sans jargon, en quelques phrases.
+'@
+
+$Script:Ai = @{
+    Hist = (New-Object System.Collections.ArrayList); Pending = (New-Object System.Collections.ArrayList)
+    Call = $null; Shared = $null; Pid = 0; Port = 8765; Steps = 0; WaitRun = $false; RpDone = $false; Stopped = $false
+    Auto = $false; Busy = $false; State = $null; CurCall = $null; CurTool = $null; CurStep = $null; Thinking = $null
+}
+try { $Script:Ai.Auto = ((Get-ItemProperty -Path $Script:UiZoomKey -Name AiAutoSafe -ErrorAction Stop).AiAutoSafe -eq 1) } catch {}
+
+function New-AiButton {
+    # Bouton hors de la liste des actions : reste utilisable pendant qu'une opération tourne.
+    param([string]$Text, [scriptblock]$OnClick, [switch]$Primary)
+    $b = New-Object Windows.Controls.Button
+    $b.Content = $Text
+    $b.Style = $Script:Window.FindResource($(if ($Primary) { 'BtnPrimary' } else { 'Btn' }))
+    $b.Margin = '8,4,0,4'
+    $b.Add_Click($OnClick)
+    return $b
+}
+
+function Add-AiBlock {
+    param($Element)
+    [void]$Script:AiChat.Children.Add($Element)
+    try { $Script:AiScroll.ScrollToEnd() } catch {}
+}
+
+function Add-AiBubble {
+    param([string]$Who, [string]$Text)
+    $b = New-Object Windows.Controls.Border
+    $b.CornerRadius = 12; $b.Padding = '14,10'; $b.Margin = '0,6,0,6'; $b.MaxWidth = 780
+    $user = ($Who -eq 'user')
+    $b.Background = (Br $(if ($user) { '#12303D' } else { '#14181E' }))
+    $b.HorizontalAlignment = $(if ($user) { 'Right' } else { 'Left' })
+    $tb = New-Object Windows.Controls.TextBox
+    $tb.Text = $Text.Trim(); $tb.IsReadOnly = $true; $tb.TextWrapping = 'Wrap'; $tb.BorderThickness = 0
+    $tb.Background = (Br 'Transparent'); $tb.Foreground = (Br '#ECEDEF'); $tb.FontSize = 14
+    $b.Child = $tb
+    Add-AiBlock $b
+}
+
+function Add-AiNote {
+    param([string]$Text, [string]$Color = '#9298A3')
+    $t = New-Text $Text 12.5 $Color 'Normal' -Wrap
+    $t.Margin = '4,3,0,3'
+    Add-AiBlock $t
+    return $t
+}
+
+function Set-AiStatus {
+    param([string]$Text)
+    try { $Script:AiStatus.Text = $Text } catch {}
+}
+
+function Get-AiProvider {
+    # Moteur de la Toolbox en priorité ; sinon Ollama s'il tourne déjà sur ce PC.
+    $st = $Script:Ai.State
+    if (-not $st) { return $null }
+    if ($st.Exe -and @($st.Models).Count) {
+        $pref = ''; try { $pref = [string](Get-ItemProperty -Path $Script:UiZoomKey -Name AiModel -ErrorAction Stop).AiModel } catch {}
+        $m = @($st.Models | Where-Object { $_.Name -eq $pref }) | Select-Object -First 1
+        if (-not $m) {
+            $m = @($st.Models | Sort-Object GB -Descending | Where-Object { $_.GB -lt ([math]::Max(4, $st.RamGB) * 0.6) }) | Select-Object -First 1
+            if (-not $m) { $m = @($st.Models | Sort-Object GB) | Select-Object -First 1 }
+        }
+        $ctx = if ($st.RamGB -ge 12) { 16384 } else { 8192 }
+        $base = '-m "{0}" --host 127.0.0.1 --port {1} --jinja -c {2} -ngl 99 --log-file "{3}"' -f $m.Path, $Script:Ai.Port, $ctx, $st.Log
+        return @{ Mode = 'llama'; Exe = $st.Exe; ModelName = $m.Name; Label = ($m.Name -replace '\.gguf$', ''); Endpoint = ('http://127.0.0.1:{0}/v1/chat/completions' -f $Script:Ai.Port)
+            ArgsBase = $base; ArgsFull = ($base + ' --reasoning-budget 0 --no-webui'); Log = $st.Log }
+    }
+    $om = @($st.Ollama | Where-Object { $_ -match 'qwen|gemma|llama|mistral|phi|granite' }) | Select-Object -First 1
+    if ($om) { return @{ Mode = 'ollama'; ModelName = $om; Label = "$om (Ollama)"; Endpoint = 'http://127.0.0.1:11434/v1/chat/completions' } }
+    return $null
+}
+
+$Script:AiCallScript = @'
+param($P)
+Add-Type -AssemblyName System.Net.Http
+$cl = New-Object System.Net.Http.HttpClient
+$cl.Timeout = [TimeSpan]::FromMinutes(15)
+function Test-Up([string]$u) { try { $r = $cl.GetAsync($u).GetAwaiter().GetResult(); $ok = $r.IsSuccessStatusCode; $r.Dispose(); return $ok } catch { return $false } }
+try {
+    if ($P.Mode -eq 'llama') {
+        $base = $P.Endpoint -replace '/v1/chat/completions$', ''
+        if (-not (Test-Up "$base/health")) {
+            $P.Shared.Status = 'Démarrage du modèle (10 à 60 secondes la première fois)…'
+            $up = $false
+            foreach ($a in @($P.ArgsFull, $P.ArgsBase)) {
+                $si = New-Object Diagnostics.ProcessStartInfo($P.Exe, $a)
+                $si.UseShellExecute = $false; $si.CreateNoWindow = $true; $si.WorkingDirectory = (Split-Path $P.Exe)
+                $pr = [Diagnostics.Process]::Start($si)
+                $P.Shared.Pid = $pr.Id
+                $end = (Get-Date).AddSeconds(300)
+                while ((Get-Date) -lt $end -and -not $P.Shared.Stop) {
+                    if ($pr.HasExited) { break }
+                    if (Test-Up "$base/health") { $up = $true; break }
+                    Start-Sleep -Milliseconds 700
+                }
+                if ($up -or $P.Shared.Stop) { break }
+                if (-not $pr.HasExited) { try { $pr.Kill() } catch {}; throw ("Le modèle n'a pas démarré en 5 minutes (journal : {0})." -f $P.Log) }
+            }
+            if (-not $up) { if ($P.Shared.Stop) { throw 'Arrêté.' } else { throw ("Le moteur s'est arrêté au démarrage (journal : {0}). Mémoire insuffisante ou fichier abîmé : réinstallez le modèle." -f $P.Log) } }
+        }
+    }
+    $P.Shared.Status = 'L''assistant réfléchit…'
+    $content = New-Object System.Net.Http.ByteArrayContent(, [Text.Encoding]::UTF8.GetBytes($P.Body))
+    $content.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('application/json; charset=utf-8')
+    $r = $cl.PostAsync($P.Endpoint, $content).GetAwaiter().GetResult()
+    $txt = [Text.Encoding]::UTF8.GetString($r.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
+    if (-not $r.IsSuccessStatusCode) { throw ("Réponse {0} du moteur : {1}" -f [int]$r.StatusCode, $txt.Substring(0, [Math]::Min(400, $txt.Length))) }
+    $P.Shared.Reply = $txt
+} catch { $P.Shared.Error = $_.Exception.Message } finally { $cl.Dispose() }
+'@
+
+function Compress-AiHistory {
+    # Garde la conversation dans la mémoire du modèle : les anciens résultats d'outils sont raccourcis en premier.
+    $len = 0; foreach ($m in $Script:Ai.Hist) { $len += ([string]$m.content).Length }
+    foreach ($m in $Script:Ai.Hist) {
+        if ($len -le 40000) { break }
+        if ($m.role -eq 'tool' -and ([string]$m.content).Length -gt 300) { $len -= ([string]$m.content).Length - 60; $m.content = '(ancien résultat retiré pour garder de la place)' }
+    }
+}
+
+function Invoke-AiTurn {
+    if ($Script:Ai.Stopped) { return }
+    $prov = Get-AiProvider
+    if (-not $prov) { Add-AiNote 'Aucun modèle disponible : installez l''assistant (carte « Installation » ci-dessus).' '#F5B94A'; Set-AiIdle; return }
+    Compress-AiHistory
+    $sys = $Script:AiSystem
+    if ($Script:DashInfo) {
+        $id = @(); foreach ($k in 'Device', 'Os', 'Cpu', 'Ram', 'Disk') { if ($Script:DashInfo.Contains($k)) { $id += ('{0} : {1}' -f $Script:IdLabels[$k], [string]$Script:DashInfo[$k][0]) } }
+        $sys += "`nCe PC : " + ($id -join ' ; ')
+    }
+    $msgs = @(@{ role = 'system'; content = $sys }) + @($Script:Ai.Hist)
+    $body = @{ model = $prov.ModelName; messages = $msgs; tools = $Script:AiToolDefs; tool_choice = 'auto'; temperature = 0.2; max_tokens = 900; chat_template_kwargs = @{ enable_thinking = $false } }
+    $json = ConvertTo-Json -InputObject $body -Depth 12 -Compress
+    $sh = [hashtable]::Synchronized(@{ Status = ''; Reply = $null; Error = $null; Pid = $Script:Ai.Pid; Stop = $false })
+    $P = @{ Mode = $prov.Mode; Exe = $prov.Exe; Endpoint = $prov.Endpoint; ArgsBase = $prov.ArgsBase; ArgsFull = $prov.ArgsFull; Log = $prov.Log; Body = $json; Shared = $sh }
+    $rs = [runspacefactory]::CreateRunspace(); $rs.ApartmentState = 'MTA'; $rs.Open()
+    $ps = [powershell]::Create(); $ps.Runspace = $rs
+    [void]$ps.AddScript($Script:AiCallScript).AddArgument($P)
+    $Script:Ai.Shared = $sh
+    $Script:Ai.Call = @{ PS = $ps; RS = $rs; Handle = $ps.BeginInvoke(); Label = $prov.Label }
+    $Script:Ai.Thinking = Add-AiNote '…'
+    Set-AiStatus ('Assistant : ' + $prov.Label)
+    $Script:AiSendBtn.IsEnabled = $false
+}
+
+function ConvertFrom-AiTextCalls {
+    # Certains petits modèles écrivent l'appel d'outil dans le texte au lieu du champ prévu : on le récupère.
+    param([string]$Text)
+    $calls = @()
+    foreach ($mm in [regex]::Matches($Text, '(?s)<tool_call>\s*(\{.*?\})\s*</tool_call>')) {
+        try {
+            $o = $mm.Groups[1].Value | ConvertFrom-Json
+            $calls += [pscustomobject]@{ id = ('call_' + [guid]::NewGuid().ToString('N').Substring(0, 12)); type = 'function'; function = [pscustomobject]@{ name = [string]$o.name; arguments = '{}' } }
+        } catch {}
+    }
+    return $calls
+}
+
+function Complete-AiCall {
+    $c = $Script:Ai.Call; $sh = $Script:Ai.Shared
+    try { [void]$c.PS.EndInvoke($c.Handle) } catch {}
+    try { $c.PS.Dispose(); $c.RS.Close(); $c.RS.Dispose() } catch {}
+    $Script:Ai.Call = $null
+    if ($sh.Pid) { $Script:Ai.Pid = [int]$sh.Pid }
+    if ($Script:Ai.Thinking) { try { [void]$Script:AiChat.Children.Remove($Script:Ai.Thinking) } catch {}; $Script:Ai.Thinking = $null }
+    if ($Script:Ai.Stopped) { Set-AiIdle; return }
+    if ($sh.Error) { Add-AiNote ('Erreur : ' + [string]$sh.Error) '#FF6B6B'; Set-AiIdle; return }
+    try { $j = [string]$sh.Reply | ConvertFrom-Json } catch { Add-AiNote 'Réponse illisible du modèle.' '#FF6B6B'; Set-AiIdle; return }
+    $m = $j.choices[0].message
+    $text = ([string]$m.content) -replace '(?s)<think>.*?</think>', ''
+    $calls = @($m.tool_calls | Where-Object { $_ -and $_.function })
+    if (-not $calls.Count -and $text -match '<tool_call>') { $calls = @(ConvertFrom-AiTextCalls $text); $text = $text -replace '(?s)<tool_call>.*?</tool_call>', '' }
+    $entry = @{ role = 'assistant'; content = $text.Trim() }
+    if ($calls.Count) { $entry.tool_calls = @($calls) }
+    [void]$Script:Ai.Hist.Add($entry)
+    if ($text.Trim()) { Add-AiBubble 'assistant' $text }
+    if ($calls.Count) { foreach ($x in $calls) { [void]$Script:Ai.Pending.Add($x) }; Step-AiPending }
+    else { Set-AiIdle }
+}
+
+function Add-AiToolResult {
+    param($Call, [string]$Text)
+    [void]$Script:Ai.Hist.Add(@{ role = 'tool'; tool_call_id = [string]$Call.id; content = $Text })
+}
+
+function Step-AiPending {
+    if ($Script:Ai.Stopped) { Set-AiIdle; return }
+    if ($Script:Ai.Pending.Count -eq 0) { Invoke-AiTurn; return }
+    if ($Script:Run) { $Script:Ai.WaitRun = $true; Set-AiStatus 'En attente de la fin de l''opération en cours…'; return }
+    $c = $Script:Ai.Pending[0]; $Script:Ai.Pending.RemoveAt(0)
+    $name = [string]$c.function.name
+    $t = $Script:AiToolMap[$name]
+    if (-not $t) { Add-AiToolResult $c ("Outil inconnu : {0}. Utilise seulement les outils fournis." -f $name); Step-AiPending; return }
+    $Script:Ai.Steps++
+    if ($Script:Ai.Steps -gt 14) {
+        Add-AiToolResult $c 'Limite d''étapes atteinte pour cette demande : fais maintenant ton compte rendu sans appeler d''autre outil.'
+        foreach ($x in @($Script:Ai.Pending)) { Add-AiToolResult $x 'Non exécuté (limite d''étapes).' }
+        $Script:Ai.Pending.Clear(); Invoke-AiTurn; return
+    }
+    if ($t.K -eq 'act' -and -not ($Script:Ai.Auto -and $t.Safe)) { Show-AiProposal $c $t; return }
+    Invoke-AiTool $c $t
+}
+
+function Show-AiProposal {
+    param($Call, $Tool)
+    $b = New-Object Windows.Controls.Border
+    $b.CornerRadius = 12; $b.Padding = '14,12'; $b.Margin = '0,6,0,6'; $b.MaxWidth = 780; $b.HorizontalAlignment = 'Left'
+    $b.Background = (Br '#1E1A10'); $b.BorderBrush = (Br '#F5B94A'); $b.BorderThickness = 1
+    $sp = New-Object Windows.Controls.StackPanel
+    [void]$sp.Children.Add((New-Text ('Réparation proposée : ' + $Tool.L) 14 '#F5B94A' 'SemiBold' -Wrap))
+    $d = New-Text ([string]$Tool.D) 13 '#C5C9D0' 'Normal' -Wrap; $d.Margin = '0,4,0,6'
+    [void]$sp.Children.Add($d)
+    $row = New-Object Windows.Controls.WrapPanel; $row.Margin = '-8,0,0,0'
+    $ok = New-AiButton 'Autoriser' { param($s, $e) Resolve-AiProposal $s.Tag $true } -Primary
+    $no = New-AiButton 'Refuser' { param($s, $e) Resolve-AiProposal $s.Tag $false }
+    $tag = @{ Call = $Call; Tool = $Tool; Row = $row; Panel = $sp }
+    $ok.Tag = $tag; $no.Tag = $tag
+    [void]$row.Children.Add($ok); [void]$row.Children.Add($no)
+    [void]$sp.Children.Add($row)
+    $b.Child = $sp
+    Add-AiBlock $b
+    Set-AiStatus 'Votre accord est demandé.'
+}
+
+function Resolve-AiProposal {
+    param($Tag, [bool]$Yes)
+    if ($Script:Run) { Add-Console 'Une opération est en cours : attendez sa fin avant de répondre à l''assistant.' 'Yellow'; return }
+    if ($Tag.Done) { return }
+    $Tag.Done = $true
+    $Tag.Panel.Children.Remove($Tag.Row)
+    [void]$Tag.Panel.Children.Add((New-Text $(if ($Yes) { 'Autorisé.' } else { 'Refusé.' }) 12.5 '#9298A3'))
+    if ($Script:Ai.Stopped) { return }
+    if ($Yes) { Invoke-AiTool $Tag.Call $Tag.Tool }
+    else { Add-AiToolResult $Tag.Call 'L''utilisateur a refusé cette réparation : ne la relance pas, propose autre chose ou conclus.'; Step-AiPending }
+}
+
+function Invoke-AiTool {
+    param($Call, $Tool)
+    $code = [string]$Tool.C
+    if ($Tool.K -eq 'act' -and -not $Script:Ai.RpDone -and $Tool.E -in @('maint', 'opt', 'evt') -and $Tool.N -ne 'point_de_restauration') { $code = "New-RestorePoint`r`n" + $code; $Script:Ai.RpDone = $true }
+    $Script:Ai.CurCall = $Call; $Script:Ai.CurTool = $Tool
+    $Script:Ai.CurStep = Add-AiNote ('{0} : {1}…' -f $(if ($Tool.K -eq 'act') { 'Réparation' } else { 'Diagnostic' }), $Tool.L) '#5AD1FF'
+    Set-AiStatus ('En cours : ' + $Tool.L)
+    $Script:Sync.Capture = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
+    $Script:RecentLines.Clear()
+    Add-Console ''
+    Add-Console ('▶ Assistant : ' + $Tool.L) 'Cyan'
+    $auto = @{}; if ($Tool.A) { $auto = $Tool.A }
+    Start-Run -Engine $Tool.E -Code $code -Title ('Assistant : ' + $Tool.L) -Auto $auto -AutoDefault 'no' -OnDone { param($r) Complete-AiTool $r }
+    if (-not $Script:Run) { $Script:Sync.Capture = $null; Add-AiToolResult $Call 'Impossible de lancer l''outil maintenant.'; Step-AiPending }
+}
+
+function Complete-AiTool {
+    param($Res)
+    $lines = @(); if ($Script:Sync.Capture) { $lines = @($Script:Sync.Capture) }
+    $Script:Sync.Capture = $null
+    $t = $Script:Ai.CurTool
+    $txt = (@($lines | ForEach-Object { ([string]$_).TrimEnd() } | Where-Object { $_.Trim() -and $_ -notmatch '^\s*[=\-─]{6,}\s*$' }) -join "`n")
+    if ($txt.Length -gt 3500) { $txt = '…' + $txt.Substring($txt.Length - 3500) }
+    if ($null -ne $Res) {
+        try { $js = ConvertTo-Json -InputObject $Res -Depth 3 -Compress; if ($js.Length -gt 1800) { $js = $js.Substring(0, 1800) + '…' }; $txt += "`nDonnées : " + $js } catch {}
+    }
+    if ($Script:RunFlags.Fail -gt 0) { $txt = "Des erreurs sont apparues pendant l'outil.`n" + $txt }
+    if (-not $txt.Trim()) { $txt = 'Terminé, sans message.' }
+    if ($Script:Ai.CurStep) { $Script:Ai.CurStep.Text = $Script:Ai.CurStep.Text.TrimEnd('…') + $(if ($Script:RunFlags.Fail -gt 0) { ' : erreurs (voir la console).' } else { ' : fait.' }) }
+    Add-AiToolResult $Script:Ai.CurCall $txt
+    Step-AiPending
+}
+
+function Set-AiIdle {
+    $Script:Ai.WaitRun = $false; $Script:Ai.Busy = $false
+    try { $Script:AiSendBtn.IsEnabled = $true } catch {}
+    $prov = Get-AiProvider
+    Set-AiStatus $(if ($prov) { 'Prêt · ' + $prov.Label + ' · fonctionne sur ce PC, hors ligne' } else { 'Assistant non installé.' })
+}
+
+function Send-AiMessage {
+    param([string]$Text)
+    $Text = $Text.Trim()
+    if (-not $Text) { return }
+    if ($Script:Ai.Busy) { Add-Console 'L''assistant travaille encore : attendez sa réponse ou cliquez sur « Arrêter ».' 'Yellow'; return }
+    if (-not (Get-AiProvider)) { Add-AiNote 'L''assistant n''est pas encore installé : cliquez sur « Vérifier », puis « Installer » dans la carte ci-dessus.' '#F5B94A'; return }
+    $Script:Ai.Stopped = $false; $Script:Ai.Steps = 0; $Script:Ai.CurStep = $null; $Script:Ai.Busy = $true
+    Add-AiBubble 'user' $Text
+    [void]$Script:Ai.Hist.Add(@{ role = 'user'; content = $Text })
+    $Script:AiInput.Text = ''
+    Invoke-AiTurn
+}
+
+function Stop-AiAgent {
+    $Script:Ai.Stopped = $true
+    $Script:Ai.Pending.Clear()
+    if ($Script:Ai.Shared) { $Script:Ai.Shared.Stop = $true }
+    if ($Script:Ai.Call) { try { [void]$Script:Ai.Call.PS.BeginStop($null, $null) } catch {} }
+    Add-AiNote 'Arrêté. L''opération éventuellement en cours dans la console se termine normalement (bouton « Annuler » en bas pour l''interrompre).' '#F5B94A'
+    Set-AiIdle
+}
+
+function Reset-AiChat {
+    Stop-AiAgent
+    $Script:Ai.Hist.Clear(); $Script:Ai.RpDone = $false; $Script:Ai.Stopped = $false
+    $Script:AiChat.Children.Clear()
+    Add-AiNote 'Nouvelle conversation. Décrivez le problème, ou choisissez un exemple ci-dessus.'
+}
+
+function Stop-AiServer {
+    # Fermeture de la Toolbox : le moteur s'arrête avec elle (rien ne reste en arrière-plan).
+    if ($Script:Ai.Shared) { $Script:Ai.Shared.Stop = $true }
+    if ($Script:Ai.Pid) { try { Stop-Process -Id $Script:Ai.Pid -Force -ErrorAction Stop } catch {} ; $Script:Ai.Pid = 0 }
+    try { Get-Process -Name 'llama-server' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Path -like "$env:ProgramData\BJMPC Toolbox\IA*" } | Stop-Process -Force -ErrorAction SilentlyContinue } catch {}
+}
+
+function Update-AiUi {
+    # Appelé par la minuterie de l'interface.
+    if ($Script:Ai.Call) {
+        if ($Script:Ai.Shared.Status -and $Script:Ai.Thinking) { $Script:Ai.Thinking.Text = [string]$Script:Ai.Shared.Status }
+        if ($Script:Ai.Call.Handle.IsCompleted) { Complete-AiCall }
+    }
+    if ($Script:Ai.WaitRun -and -not $Script:Run) { $Script:Ai.WaitRun = $false; Step-AiPending }
+}
+
+function Show-AiState {
+    param($St)
+    if (-not $St) { return }
+    $Script:Ai.State = $St
+    $l = @()
+    $l += ('Ce PC : {0} Go de mémoire · {1} · {2} Go libres.' -f $St.RamGB, $(if ($St.Vulkan) { 'carte graphique utilisable (Vulkan)' } else { 'processeur seul' }), $St.FreeGB)
+    $l += $(if ($St.Exe) { 'Moteur : ' + $St.Version } else { 'Moteur : non installé.' })
+    if (@($St.Models).Count) { $l += ('Modèle(s) : ' + ((@($St.Models) | ForEach-Object { '{0} ({1} Go)' -f $_.Name, $_.GB }) -join ', ')) } else { $l += 'Modèle : aucun.' }
+    if (@($St.Ollama).Count) { $l += ('Ollama présent : ' + (@($St.Ollama) -join ', ')) }
+    $l += ('Conseillé pour ce PC : ' + $(if ($St.Recommended -eq 'solide') { '« plus fiable » (9B, ~5,7 Go).' } else { '« léger » (4B, ~2,8 Go).' }))
+    $Script:AiSetupNote.Text = ($l -join [Environment]::NewLine)
+    Set-AiIdle
+}
+
+function Build-Assistant {
+    $p = New-Page 'ai' 'Assistant IA' 'Décrivez le problème comme à un technicien : l''assistant lance les diagnostics de la Toolbox, explique ce qu''il trouve et propose les réparations. Il ne peut utiliser que les outils de la Toolbox et demande votre accord avant toute modification. L''IA tourne sur ce PC : rien n''est envoyé sur Internet.'
+
+    $ic = New-Card 'Installation de l''IA locale' 'Moteur llama.cpp (libre, MIT) et modèle Qwen3.5 (Apache 2.0), téléchargés une seule fois depuis GitHub et Hugging Face, empreintes SHA-256 vérifiées. Ensuite, tout fonctionne hors ligne. Le moteur ne tourne que pendant que la Toolbox est ouverte.' 'Optionnel' 'n'
+    $Script:AiSetupNote = New-Text 'Cliquez sur « Vérifier ».' 13 '#9298A3' 'Normal' -Wrap
+    $Script:AiSetupNote.Margin = '0,8,0,4'
+    [void]$ic.Body.Children.Add($Script:AiSetupNote)
+    $w = New-Object Windows.Controls.WrapPanel
+    $w.Margin = '-8,6,0,0'
+    [void]$w.Children.Add((New-Btn 'Vérifier' (New-Spec 'tools' 'Get-AiState' 'Assistant IA : état' @{} '' { param($r) Show-AiState $r })))
+    [void]$w.Children.Add((New-Btn 'Installer : léger (~2,8 Go)' (New-Spec 'tools' 'Install-AiAll -Key leger' 'Assistant IA : installation (léger)' @{} 'Télécharger le moteur llama.cpp (environ 50 Mo) et le modèle Qwen3.5 4B (environ 2,8 Go) ? Conseillé pour 8 à 16 Go de mémoire. Le téléchargement reprend là où il s''est arrêté en cas de coupure.' { param($r) Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } }) -Primary))
+    [void]$w.Children.Add((New-Btn 'Installer : plus fiable (~5,7 Go)' (New-Spec 'tools' 'Install-AiAll -Key solide' 'Assistant IA : installation (plus fiable)' @{} 'Télécharger le moteur llama.cpp (environ 50 Mo) et le modèle Qwen3.5 9B (environ 5,7 Go) ? Conseillé à partir de 16 Go de mémoire : raisonne mieux, mais plus lent sans carte graphique.' { param($r) Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
+    [void]$w.Children.Add((New-Btn 'Supprimer l''IA' (New-Spec 'tools' 'Remove-AiFiles' 'Assistant IA : suppression' @{} 'Arrêter l''assistant et supprimer le moteur et les modèles (plusieurs Go libérés) ? Rien d''autre n''est modifié.' { param($r) $Script:Ai.Pid = 0; Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
+    [void]$ic.Body.Children.Add($w)
+    $Script:AiAutoChk = New-Check 'Laisser l''assistant lancer seul les réparations sans risque (DISM, SFC, caches, services par défaut…). Les autres demandent toujours votre accord. Un point de restauration est créé avant la première réparation.' $Script:Ai.Auto
+    $Script:AiAutoChk.Margin = '0,12,0,0'
+    $Script:AiAutoChk.Add_Click({
+        $Script:Ai.Auto = [bool]$Script:AiAutoChk.IsChecked
+        try { New-Item -Path $Script:UiZoomKey -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty -Path $Script:UiZoomKey -Name AiAutoSafe -Value $(if ($Script:Ai.Auto) { 1 } else { 0 }) -Type DWord } catch {}
+    })
+    [void]$ic.Body.Children.Add($Script:AiAutoChk)
+    [void]$p.Children.Add($ic.Card)
+
+    $cc = New-Card 'Conversation' 'Exemples :'
+    $chips = New-Object Windows.Controls.WrapPanel
+    $chips.Margin = '-8,4,0,6'
+    foreach ($q in @('Mon PC est devenu très lent.', 'Je n''ai plus Internet.', 'L''imprimante n''imprime plus.', 'J''ai des écrans bleus ou des plantages.', 'La recherche Windows ne trouve plus rien.', 'Fais un bilan complet de ce PC.')) {
+        $cb = New-AiButton $q { param($s, $e) Send-AiMessage ([string]$s.Tag) }
+        $cb.Tag = $q; $cb.MinHeight = 32; $cb.FontSize = 12.5
+        [void]$chips.Children.Add($cb)
+    }
+    [void]$cc.Body.Children.Add($chips)
+    $Script:AiStatus = New-Text 'Cliquez sur « Vérifier » dans la carte ci-dessus.' 12.5 '#62D98B' 'Normal' -Wrap
+    $Script:AiStatus.Margin = '0,4,0,6'
+    [void]$cc.Body.Children.Add($Script:AiStatus)
+    $frame = New-Object Windows.Controls.Border
+    $frame.Background = (Br '#0A0C0F'); $frame.BorderBrush = (Br '#1D2026'); $frame.BorderThickness = 1; $frame.CornerRadius = 10; $frame.Padding = '12,8'
+    $Script:AiScroll = New-Object Windows.Controls.ScrollViewer
+    $Script:AiScroll.Height = 430; $Script:AiScroll.VerticalScrollBarVisibility = 'Auto'
+    $Script:AiChat = New-Object Windows.Controls.StackPanel
+    $Script:AiScroll.Content = $Script:AiChat
+    $frame.Child = $Script:AiScroll
+    [void]$cc.Body.Children.Add($frame)
+    $g = New-Object Windows.Controls.Grid
+    $g.Margin = '0,10,0,0'
+    $c1 = New-Object Windows.Controls.ColumnDefinition; $c1.Width = [Windows.GridLength]::new(1, 'Star')
+    $c2 = New-Object Windows.Controls.ColumnDefinition; $c2.Width = [Windows.GridLength]::Auto
+    [void]$g.ColumnDefinitions.Add($c1); [void]$g.ColumnDefinitions.Add($c2)
+    $Script:AiInput = New-Object Windows.Controls.TextBox
+    $Script:AiInput.Background = (Br '#14181E'); $Script:AiInput.Foreground = (Br '#ECEDEF'); $Script:AiInput.CaretBrush = (Br '#ECEDEF')
+    $Script:AiInput.BorderBrush = (Br '#2A2E36'); $Script:AiInput.Padding = '10,8'; $Script:AiInput.FontSize = 14; $Script:AiInput.TextWrapping = 'Wrap'; $Script:AiInput.MaxHeight = 120
+    $Script:AiInput.VerticalContentAlignment = 'Center'
+    $Script:AiInput.ToolTip = 'Décrivez le problème puis appuyez sur Entrée (Maj+Entrée : nouvelle ligne).'
+    $Script:AiInput.Add_PreviewKeyDown({
+        param($s, $e)
+        if ($e.Key -eq 'Return' -and -not ([Windows.Input.Keyboard]::Modifiers -band [Windows.Input.ModifierKeys]::Shift)) { $e.Handled = $true; Send-AiMessage $Script:AiInput.Text }
+    })
+    [Windows.Controls.Grid]::SetColumn($Script:AiInput, 0)
+    [void]$g.Children.Add($Script:AiInput)
+    $bp = New-Object Windows.Controls.StackPanel
+    $bp.Orientation = 'Horizontal'
+    $Script:AiSendBtn = New-AiButton 'Envoyer' { Send-AiMessage $Script:AiInput.Text } -Primary
+    [void]$bp.Children.Add($Script:AiSendBtn)
+    [void]$bp.Children.Add((New-AiButton 'Arrêter' { Stop-AiAgent }))
+    [void]$bp.Children.Add((New-AiButton 'Nouvelle conversation' { Reset-AiChat }))
+    [Windows.Controls.Grid]::SetColumn($bp, 1)
+    [void]$g.Children.Add($bp)
+    [void]$cc.Body.Children.Add($g)
+    $warn = New-Text 'Un petit modèle local peut se tromper : il ne fait rien sans passer par les outils de la Toolbox, et chaque action reste visible dans la console et le journal.' 12 '#6B7280' 'Normal' -Wrap
+    $warn.Margin = '0,10,0,0'
+    [void]$cc.Body.Children.Add($warn)
+    [void]$p.Children.Add($cc.Card)
+    Add-AiNote 'Bonjour ! Décrivez le problème du PC, ou choisissez un exemple ci-dessus.'
+}
+
+#endregion
+
 # ================================================================ DÉMARRAGE
 #region Démarrage
 
 try {
     # Sections ; chaque onglet est une page (clé de page, libellé).
     Add-Section 'home' 'Accueil' ([string][char]0xE80F) @(@('dash', 'Vue d''ensemble'), @('summary', 'Résumé pour le client'))
+    Add-Section 'ai' 'Assistant IA' ([string][char]0xE8F2) @(@('ai', 'Assistant de dépannage'))
     Add-Section 'repair' 'Réparer' ([string][char]0xE90F) @(@('events', 'Réparation automatique'), @('maint', 'Réparer Windows'), @('care', 'Dépannage et diagnostic'))
     Add-Section 'optim' 'Optimisation et confidentialité' ([string][char]0xE945) @(@('gaming', 'Jeux et alimentation'), @('net', 'Réseau et DNS'), @('sys', 'Stockage'), @('priv', 'Confidentialité'), @('privfw', 'Pare-feu'))
     Add-Section 'perso' 'Personnalisation et divers' ([string][char]0xE771) @(@('boot', 'Démarrage'), @('photos', 'Doublons de photos'), @('display', 'Affichage et OLED'), @('ui', 'Interface et Explorateur'), @('winset', 'Mises à jour et sécurité'))
@@ -5386,6 +5861,7 @@ try {
     Add-Section 'backup' 'Fichiers et restauration' ([string][char]0xE81C) @(@('files', 'Sauvegarde des fichiers'), @('history', 'Historique'), @('journal', 'Journal et points de restauration'))
 
     Build-Dashboard
+    Build-Assistant
     Build-Summary
     Build-Events
     Build-Maintenance
@@ -5443,7 +5919,7 @@ $Script:Window.Add_Closing({
         $r = [Windows.MessageBox]::Show($Script:Window, "Une opération est en cours. La fermer maintenant peut laisser une réparation inachevée.`nFermer quand même ?", 'BJMPC Toolbox', 'YesNo', 'Warning')
         if ($r -ne 'Yes') { $e.Cancel = $true } else { $Script:Sync.Cancel = $true; [void]$Script:Sync.PromptEvent.Set() }
     }
-    if (-not $e.Cancel) { try { Stop-EventWatch } catch {} }
+    if (-not $e.Cancel) { try { Stop-EventWatch } catch {}; try { Stop-AiServer } catch {} }
 })
 
 $Script:Window.Dispatcher.Add_UnhandledException({
@@ -5524,8 +6000,12 @@ if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') {
         T 'PowerShell' $true ($PSVersionTable.PSVersion.ToString())
         T 'Moteurs chargés' (-not $Script:EngineError) ([string]$Script:EngineError)
         T 'Catalogues' (-not $Script:CatalogError -and $Script:TweakCatalog.Count -gt 50 -and $Script:AppCatalog.Count -gt 300) ("réglages={0} apps={1} {2}" -f $Script:TweakCatalog.Count, $Script:AppCatalog.Count, $Script:CatalogError)
-        T 'Pages' ($Script:Pages.Count -ge 15 -and $Script:Sections.Count -eq 7 -and -not $Script:Pages.ContainsKey('registry') -and -not $Script:Pages.ContainsKey('tools') -and $Script:Pages.ContainsKey('privfw') -and $Script:Pages.ContainsKey('prndrv')) ("pages={0} onglets={1} sections={2}" -f $Script:Pages.Count, $Script:NavItems.Count, $Script:Sections.Count)
+        T 'Pages' ($Script:Pages.Count -ge 15 -and $Script:Sections.Count -eq 8 -and -not $Script:Pages.ContainsKey('registry') -and -not $Script:Pages.ContainsKey('tools') -and $Script:Pages.ContainsKey('privfw') -and $Script:Pages.ContainsKey('prndrv')) ("pages={0} onglets={1} sections={2}" -f $Script:Pages.Count, $Script:NavItems.Count, $Script:Sections.Count)
         foreach ($k in @($Script:Pages.Keys | Sort-Object)) { if (-not $Script:NavItems.ContainsKey($k)) { T "Navigation $k" $false 'page sans onglet' } }
+        $miss = @($Script:AiTools | Where-Object { $Script:EngineCode[$_.E] -notmatch ('(?m)^function ' + [regex]::Escape((([string]$_.C) -split ' ')[0]) + '\b') } | ForEach-Object { $_.N })
+        T 'Assistant IA : outils reliés aux moteurs' ($miss.Count -eq 0 -and $Script:AiTools.Count -ge 30 -and @($Script:AiToolDefs).Count -eq $Script:AiTools.Count) $(if ($miss) { 'absents : ' + ($miss -join ', ') } else { "{0} outils" -f $Script:AiTools.Count })
+        $j = ConvertTo-Json -InputObject @{ tools = $Script:AiToolDefs } -Depth 8 -Compress
+        T 'Assistant IA : définitions JSON' ($j -match '"name":"reparer_fichiers_systeme"' -and $j -match '"properties":\{\}') ("{0} caractères" -f $j.Length)
         foreach ($k in @($Script:NavItems.Keys | Sort-Object)) { if (-not $Script:Pages.ContainsKey($k)) { T "Navigation $k" $false 'onglet sans page' } }
         # Chaque onglet s'ouvre et affiche bien sa page
         $navBad = @()
@@ -5729,6 +6209,36 @@ Set-BackupResult $res
         if ($added -ge 1) { $txt = Get-SummaryText (New-SummaryScenes @($Script:SessionLog[$Script:SessionLog.Count - 1]) '' 'BJMPC Informatique' 'Mia' $false) }
         T 'Journal de session' ($added -eq 1 -and $txt -match 'vérifié que votre Windows est bien activé') ("entrées ajoutées={0}, fichier={1}" -f $added, (Test-Path -LiteralPath $Script:SessionFile))
         $Script:SessionLog.Clear(); try { Remove-Item -LiteralPath $Script:SessionFile -Force -ErrorAction Stop } catch {}
+        # Assistant IA : boucle complète contre un serveur simulé (format OpenAI, comme Ollama / llama-server)
+        # 1re réponse : appel de l'outil bilan_pc ; 2e : compte rendu. Vérifie l'appel réel de l'outil et le retour au modèle.
+        $fk = [hashtable]::Synchronized(@{ Bodies = (New-Object System.Collections.ArrayList); Err = '' })
+        $fps = [powershell]::Create()
+        [void]$fps.AddScript({
+            param($F)
+            try {
+                $l = New-Object Net.HttpListener; $l.Prefixes.Add('http://127.0.0.1:11434/'); $l.Start()
+                for ($n = 1; $n -le 2; $n++) {
+                    $ctx = $l.GetContext()
+                    $rd = New-Object IO.StreamReader($ctx.Request.InputStream, [Text.Encoding]::UTF8); [void]$F.Bodies.Add($rd.ReadToEnd())
+                    $resp = if ($n -eq 1) { '{"choices":[{"message":{"role":"assistant","content":"Je regarde.","tool_calls":[{"id":"c1","type":"function","function":{"name":"bilan_pc","arguments":"{}"}}]}}]}' } else { '{"choices":[{"message":{"role":"assistant","content":"Bilan terminé : rien d''anormal."}}]}' }
+                    $b = [Text.Encoding]::UTF8.GetBytes($resp); $ctx.Response.ContentType = 'application/json; charset=utf-8'; $ctx.Response.OutputStream.Write($b, 0, $b.Length); $ctx.Response.Close()
+                }
+                $l.Stop()
+            } catch { $F.Err = $_.Exception.Message }
+        }).AddArgument($fk)
+        $fh = $fps.BeginInvoke()
+        Start-Sleep -Milliseconds 500
+        $Script:Ai.State = @{ Exe = ''; Models = @(); Ollama = @('qwen3.5:4b'); RamGB = 16 }
+        Send-AiMessage 'Fais un bilan du PC.'
+        $end = (Get-Date).AddSeconds(150)
+        while ((Get-Date) -lt $end -and $Script:Ai.Busy) { $Script:Window.Dispatcher.Invoke([Action]{}, [Windows.Threading.DispatcherPriority]::Background); Update-Ui; Start-Sleep -Milliseconds 80 }
+        $tm = @($Script:Ai.Hist | Where-Object { $_.role -eq 'tool' })
+        $fin = @($Script:Ai.Hist | Where-Object { $_.role -eq 'assistant' -and [string]$_.content -match 'Bilan terminé' })
+        $b1 = if ($fk.Bodies.Count) { [string]$fk.Bodies[0] } else { '' }
+        $b2 = if ($fk.Bodies.Count -ge 2) { [string]$fk.Bodies[1] } else { '' }
+        T 'Assistant IA : boucle complète (serveur simulé)' (-not $Script:Ai.Busy -and $tm.Count -eq 1 -and ([string]$tm[0].content).Length -gt 20 -and $fin.Count -eq 1 -and $b1 -match '"tools"' -and $b2 -match '"tool_call_id":"c1"') ("requêtes={0} outil={1} car. fin={2} {3}" -f $fk.Bodies.Count, $(if ($tm) { ([string]$tm[0].content).Length } else { 0 }), $fin.Count, $fk.Err)
+        try { $fps.Stop(); $fps.Dispose() } catch {}
+        $Script:Ai.State = $null; $Script:Ai.Hist.Clear()
         # Voix et résumé (si présents)
         if (Get-Command Test-SummarySelf -ErrorAction SilentlyContinue) { foreach ($l in (Test-SummarySelf)) { $out.Add($l) } }
     } catch { T 'Auto-test' $false $_.Exception.ToString() }

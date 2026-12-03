@@ -1,5 +1,20 @@
-﻿BJMPC Toolbox 3.2.2 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.3 - interface graphique (Windows 11)
 =====================================================
+
+NOUVEAUTES 3.3
+  - Nouvelle section "Assistant IA" (juste sous Accueil) : un assistant de depannage qui fonctionne SUR CE PC.
+       On decrit le probleme (ou on clique un exemple : PC lent, plus d'Internet, imprimante, ecrans bleus,
+       recherche Windows, bilan complet). Il lance les diagnostics de la Toolbox, explique ce qu'il trouve,
+       propose les reparations et fait un compte rendu.
+       Securite : il ne peut appeler QUE les actions de la Toolbox (35 outils : 15 diagnostics, 20 reparations),
+       jamais de commande libre. Chaque reparation demande "Autoriser / Refuser" (option : laisser faire seules
+       les reparations sans risque). Point de restauration avant la premiere reparation. Tout reste visible dans
+       la console, le journal et le resume client.
+       Installation (optionnelle, sur clic) : moteur llama.cpp (~50 Mo, GitHub) + modele Qwen3.5 4B "leger"
+       (~2,8 Go, 8 Go de memoire et plus) ou 9B "plus fiable" (~5,7 Go, 16 Go et plus), depuis Hugging Face.
+       Empreintes SHA-256 verifiees, reprise du telechargement en cas de coupure. Dossier :
+       C:\ProgramData\BJMPC Toolbox\IA. "Supprimer l'IA" efface tout. Si Ollama est deja installe, il est utilise.
+       Le moteur ne tourne que pendant que la Toolbox est ouverte.
 
 NOUVEAUTES 3.2.2
   - Reparer > Reparer Windows : carte "Windows Search et SysMain disparus" (souvent desactives ou supprimes par

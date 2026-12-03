@@ -806,6 +806,187 @@ function Get-DriverDecision {
     return @{ Code = 'ok'; Text = 'À jour'; Install = $false }
 }
 
+# ---------------------------------------------------------------- Assistant IA local : moteur llama.cpp + modèle GGUF
+# Tout est optionnel : rien n'est téléchargé sans clic. Le moteur (llama.cpp, MIT) vient de la dernière version publiée
+# sur GitHub (ggml-org/llama.cpp) ; le modèle (Qwen3.5, Apache 2.0) de Hugging Face. Les empreintes SHA-256 publiées
+# sont vérifiées après téléchargement. Une fois installé, tout fonctionne hors ligne, sur ce PC.
+$Script:AiDir = "$env:ProgramData\BJMPC Toolbox\IA"
+$Script:AiModels = [ordered]@{
+    leger  = @{ Label = 'Qwen3.5 4B (léger)'; Repos = @('unsloth/Qwen3.5-4B-GGUF', 'bartowski/Qwen_Qwen3.5-4B-GGUF'); Quant = 'Q4_K_M'; MinRam = 8 }
+    solide = @{ Label = 'Qwen3.5 9B (plus fiable)'; Repos = @('unsloth/Qwen3.5-9B-GGUF', 'bartowski/Qwen_Qwen3.5-9B-GGUF'); Quant = 'Q4_K_M'; MinRam = 16 }
+}
+
+function Get-AiPaths {
+    return @{ Root = $Script:AiDir; Engine = (Join-Path $Script:AiDir 'moteur'); Models = (Join-Path $Script:AiDir 'modeles'); Tmp = (Join-Path $Script:AiDir 'tmp') }
+}
+
+function Select-AiGgufFile {
+    # Choisit dans la liste des fichiers d'un dépôt Hugging Face le modèle à la quantification voulue (jamais mmproj).
+    param($Files, [string]$Quant)
+    $c = @($Files | Where-Object { $_.type -eq 'file' -and [string]$_.path -match ('(?i)[-_.]' + [regex]::Escape($Quant) + '\.gguf$') -and [string]$_.path -notmatch '(?i)mmproj|/' })
+    return ($c | Sort-Object { [long]$_.size } | Select-Object -First 1)
+}
+
+function Invoke-AiDownload {
+    # Téléchargement en flux, reprise possible (fichier .part), interruption par « Annuler », contrôle taille et SHA-256.
+    param([string]$Url, [string]$Dest, [long]$Size = 0, [string]$Sha256 = '')
+    Add-Type -AssemblyName System.Net.Http
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $part = "$Dest.part"
+    $have = [long]0
+    if (Test-Path -LiteralPath $part) { $have = (Get-Item -LiteralPath $part).Length }
+    if ($Size -gt 0 -and $have -gt $Size) { Remove-Item -LiteralPath $part -Force; $have = 0 }
+    $h = New-Object System.Net.Http.HttpClientHandler
+    $h.AllowAutoRedirect = $true
+    $cl = New-Object System.Net.Http.HttpClient($h)
+    $cl.Timeout = [TimeSpan]::FromHours(8)
+    [void]$cl.DefaultRequestHeaders.UserAgent.TryParseAdd('BJMPC-Toolbox')
+    $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, $Url)
+    if ($have -gt 0 -and ($Size -eq 0 -or $have -lt $Size)) { $req.Headers.Range = New-Object System.Net.Http.Headers.RangeHeaderValue($have, $null) }
+    $resp = $null; $in = $null; $out = $null
+    try {
+        if (-not ($Size -gt 0 -and $have -eq $Size)) {
+            $resp = $cl.SendAsync($req, [System.Net.Http.HttpCompletionOption]::ResponseHeadersRead).GetAwaiter().GetResult()
+            if (-not $resp.IsSuccessStatusCode) { throw ("le serveur a répondu {0}" -f [int]$resp.StatusCode) }
+            if ($have -gt 0 -and [int]$resp.StatusCode -ne 206) { $have = 0 }
+            if ($have -gt 0) { Write-Log ("Reprise du téléchargement à {0:N0} Mo." -f ($have / 1MB)) }
+            $total = $Size
+            if ($total -le 0 -and $resp.Content.Headers.ContentLength) { $total = $have + [long]$resp.Content.Headers.ContentLength }
+            $in = $resp.Content.ReadAsStreamAsync().GetAwaiter().GetResult()
+            $out = New-Object IO.FileStream($part, $(if ($have -gt 0) { [IO.FileMode]::Append } else { [IO.FileMode]::Create }), [IO.FileAccess]::Write, [IO.FileShare]::None, 1048576)
+            $buf = New-Object byte[] 1048576
+            $done = $have; $next = 10; $t0 = Get-Date
+            while (($n = $in.Read($buf, 0, $buf.Length)) -gt 0) {
+                if ($Sync -and $Sync.Cancel) { throw 'Téléchargement interrompu : il reprendra là où il s''est arrêté au prochain clic.' }
+                $out.Write($buf, 0, $n); $done += $n
+                if ($total -gt 0 -and (100 * $done / $total) -ge $next) {
+                    $sec = [math]::Max(1, ((Get-Date) - $t0).TotalSeconds)
+                    Write-Log ("  {0} % ({1:N0} / {2:N0} Mo, {3:N1} Mo/s)" -f $next, ($done / 1MB), ($total / 1MB), (($done - $have) / 1MB / $sec))
+                    $next += 10
+                }
+            }
+        }
+    } finally {
+        if ($out) { $out.Dispose() }; if ($in) { $in.Dispose() }; if ($resp) { $resp.Dispose() }; $cl.Dispose()
+    }
+    $len = (Get-Item -LiteralPath $part).Length
+    if ($Size -gt 0 -and $len -ne $Size) { throw ("taille incorrecte ({0} octets au lieu de {1}) : relancez pour reprendre." -f $len, $Size) }
+    if ($Sha256) {
+        Write-Log 'Vérification de l''empreinte SHA-256…'
+        $hash = (Get-FileHash -LiteralPath $part -Algorithm SHA256).Hash
+        if ($hash -ne $Sha256.ToUpper()) { Remove-Item -LiteralPath $part -Force; throw 'empreinte SHA-256 différente de celle publiée : fichier supprimé.' }
+        Write-Log 'Empreinte conforme à celle publiée.' 'OK'
+    } else { Write-Log 'Aucune empreinte publiée pour ce fichier : taille contrôlée seulement.' 'WARN' }
+    Move-Item -LiteralPath $part -Destination $Dest -Force
+}
+
+function Get-AiState {
+    # Lecture seule : moteur, modèles présents, mémoire, carte graphique, place libre, Ollama éventuel.
+    $p = Get-AiPaths
+    $exe = Join-Path $p.Engine 'llama-server.exe'
+    $ver = ''; try { $ver = (Get-Content -LiteralPath (Join-Path $p.Engine 'version.txt') -Raw -ErrorAction Stop).Trim() } catch {}
+    $models = @()
+    if (Test-Path -LiteralPath $p.Models) { $models = @(Get-ChildItem -LiteralPath $p.Models -Filter '*.gguf' -File -ErrorAction SilentlyContinue | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Path = $_.FullName; GB = [math]::Round($_.Length / 1GB, 1) } }) }
+    $ram = 0; try { $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB) } catch {}
+    $gpu = @(); try { $gpu = @(Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual|Meta|Parsec|Indirect' } | ForEach-Object { [string]$_.Name }) } catch {}
+    $vk = Test-Path -LiteralPath "$env:SystemRoot\System32\vulkan-1.dll"
+    $free = 0; try { $free = [math]::Round((Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':')) -ErrorAction Stop).Free / 1GB) } catch {}
+    $ollama = @()
+    try {
+        $r = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 -UseBasicParsing -ErrorAction Stop
+        $ollama = @($r.models | ForEach-Object { [string]$_.name })
+    } catch {}
+    $rec = if ($ram -ge 16) { 'solide' } else { 'leger' }
+    Write-Log ("Mémoire : {0} Go · carte graphique : {1} · accélération Vulkan : {2} · place libre : {3} Go" -f $ram, $(if ($gpu) { $gpu -join ', ' } else { 'aucune' }), $(if ($vk) { 'oui' } else { 'non (processeur seul)' }), $free)
+    Write-Log ("Moteur : {0}" -f $(if (Test-Path -LiteralPath $exe) { "installé ($ver)" } else { 'non installé' })) $(if (Test-Path -LiteralPath $exe) { 'OK' } else { 'INFO' })
+    if ($models) { foreach ($m in $models) { Write-Log ("Modèle : {0} ({1} Go)" -f $m.Name, $m.GB) 'OK' } } else { Write-Log 'Aucun modèle installé.' }
+    if ($ollama) { Write-Log ("Ollama détecté avec : {0}" -f ($ollama -join ', ')) 'OK' }
+    if ($ram -gt 0 -and $ram -lt 8) { Write-Log 'Moins de 8 Go de mémoire : l''assistant sera lent et peut manquer de mémoire.' 'WARN' }
+    Set-SyncResult @{ Exe = $(if (Test-Path -LiteralPath $exe) { $exe } else { '' }); Version = $ver; Models = $models; RamGB = $ram; Gpu = $gpu; Vulkan = $vk; FreeGB = $free; Ollama = $ollama; Recommended = $rec; Log = (Join-Path $p.Root 'serveur.log') }
+}
+
+function Install-AiEngine {
+    # Moteur llama.cpp : version Vulkan (carte graphique, sinon processeur) ou processeur seul.
+    $p = Get-AiPaths
+    Write-Log '=== Assistant IA : installation du moteur llama.cpp ==='
+    try { $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/ggml-org/llama.cpp/releases/latest' -Headers @{ 'User-Agent' = 'BJMPC-Toolbox' } -UseBasicParsing -ErrorAction Stop }
+    catch { Write-Log ("GitHub ne répond pas : {0}" -f $_.Exception.Message) 'WARN'; return }
+    $arm = ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64')
+    $vk = Test-Path -LiteralPath "$env:SystemRoot\System32\vulkan-1.dll"
+    $pat = if ($arm) { 'bin-win-cpu-arm64\.zip$' } elseif ($vk) { 'bin-win-vulkan-x64\.zip$' } else { 'bin-win-cpu-x64\.zip$' }
+    $a = @($rel.assets | Where-Object { [string]$_.name -match $pat -and [string]$_.name -notmatch 'cudart' }) | Select-Object -First 1
+    if (-not $a) { Write-Log ("Version {0} : fichier Windows introuvable." -f $rel.tag_name) 'WARN'; return }
+    $sha = ''; if ([string]$a.digest -match '^sha256:([0-9a-fA-F]{64})$') { $sha = $Matches[1] }
+    New-Item -ItemType Directory -Path $p.Tmp -Force | Out-Null
+    $zip = Join-Path $p.Tmp ([string]$a.name)
+    Write-Log ("Téléchargement de {0} ({1:N0} Mo)…" -f $a.name, ($a.size / 1MB))
+    try { Invoke-AiDownload -Url ([string]$a.browser_download_url) -Dest $zip -Size ([long]$a.size) -Sha256 $sha }
+    catch { Write-Log ("Téléchargement : {0}" -f $_.Exception.Message) 'WARN'; return }
+    Get-Process -Name 'llama-server' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Path -like "$($p.Root)*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+    $new = "$($p.Engine).new"
+    Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
+    try { Expand-Archive -LiteralPath $zip -DestinationPath $new -Force -ErrorAction Stop } catch { Write-Log ("Décompression : {0}" -f $_.Exception.Message) 'WARN'; return }
+    $srv = Get-ChildItem -LiteralPath $new -Recurse -Filter 'llama-server.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $srv) { Write-Log 'llama-server.exe absent de l''archive.' 'WARN'; return }
+    Remove-Item -LiteralPath $p.Engine -Recurse -Force -ErrorAction SilentlyContinue
+    Move-Item -LiteralPath $srv.DirectoryName -Destination $p.Engine -Force
+    Remove-Item -LiteralPath $new -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
+    $variant = if ($arm) { 'processeur ARM64' } elseif ($vk) { 'Vulkan + processeur' } else { 'processeur' }
+    Set-Content -LiteralPath (Join-Path $p.Engine 'version.txt') -Value ("{0} ({1})" -f $rel.tag_name, $variant) -Encoding UTF8
+    Write-Log ("Moteur llama.cpp {0} installé ({1})." -f $rel.tag_name, $variant) 'OK'
+}
+
+function Install-AiModel {
+    param([string]$Key = 'leger')
+    $p = Get-AiPaths
+    $m = $Script:AiModels[$Key]
+    if (-not $m) { Write-Log "Modèle inconnu : $Key" 'WARN'; return }
+    Write-Log ("=== Assistant IA : installation du modèle {0} ===" -f $m.Label)
+    $file = $null; $repo = ''
+    foreach ($r in $m.Repos) {
+        try {
+            $tree = Invoke-RestMethod -Uri ("https://huggingface.co/api/models/{0}/tree/main" -f $r) -Headers @{ 'User-Agent' = 'BJMPC-Toolbox' } -UseBasicParsing -ErrorAction Stop
+            $file = Select-AiGgufFile $tree $m.Quant
+            if ($file) { $repo = $r; break }
+        } catch { Write-Log ("{0} : {1}" -f $r, $_.Exception.Message) 'WARN' }
+    }
+    if (-not $file) { Write-Log 'Modèle introuvable sur Hugging Face (dépôts déplacés ?). Réessayez plus tard.' 'WARN'; return }
+    $size = [long]$file.size; if ($file.lfs -and $file.lfs.size) { $size = [long]$file.lfs.size }
+    $sha = ''; if ($file.lfs -and [string]$file.lfs.oid -match '^[0-9a-fA-F]{64}$') { $sha = [string]$file.lfs.oid }
+    $dest = Join-Path $p.Models ([IO.Path]::GetFileName([string]$file.path))
+    if ((Test-Path -LiteralPath $dest) -and (Get-Item -LiteralPath $dest).Length -eq $size) { Write-Log ("Déjà installé : {0}" -f (Split-Path $dest -Leaf)) 'OK'; return }
+    $free = 0; try { $free = (Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':')) -ErrorAction Stop).Free } catch {}
+    if ($free -gt 0 -and $free -lt ($size + 2GB)) { Write-Log ("Place insuffisante : {0:N1} Go nécessaires, {1:N1} Go libres." -f (($size + 2GB) / 1GB), ($free / 1GB)) 'WARN'; return }
+    $ram = 0; try { $ram = [math]::Round((Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB) } catch {}
+    if ($ram -gt 0 -and $ram -lt $m.MinRam) { Write-Log ("Ce modèle est prévu pour {0} Go de mémoire ou plus (ce PC : {1} Go) : il sera lent." -f $m.MinRam, $ram) 'WARN' }
+    New-Item -ItemType Directory -Path $p.Models -Force | Out-Null
+    Write-Log ("Téléchargement de {0} depuis {1} ({2:N1} Go)…" -f (Split-Path $dest -Leaf), $repo, ($size / 1GB))
+    try { Invoke-AiDownload -Url ("https://huggingface.co/{0}/resolve/main/{1}" -f $repo, $file.path) -Dest $dest -Size $size -Sha256 $sha }
+    catch { Write-Log ("Téléchargement : {0}" -f $_.Exception.Message) 'WARN'; return }
+    Write-Log ("Modèle {0} installé." -f $m.Label) 'OK'
+}
+
+function Install-AiAll {
+    param([string]$Key = 'leger')
+    $p = Get-AiPaths
+    if (-not (Test-Path -LiteralPath (Join-Path $p.Engine 'llama-server.exe'))) { Install-AiEngine }
+    if (-not (Test-Path -LiteralPath (Join-Path $p.Engine 'llama-server.exe'))) { Write-Log 'Moteur non installé : modèle non téléchargé.' 'WARN'; return }
+    Install-AiModel -Key $Key
+}
+
+function Remove-AiFiles {
+    # Désinstallation complète : arrête le moteur et supprime le dossier IA (rien d'autre n'a été modifié).
+    $p = Get-AiPaths
+    Get-Process -Name 'llama-server' -ErrorAction SilentlyContinue | Where-Object { [string]$_.Path -like "$($p.Root)*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 1
+    if (-not (Test-Path -LiteralPath $p.Root)) { Write-Log 'Rien à supprimer.' 'OK'; return }
+    $gb = 0; try { $gb = [math]::Round(((Get-ChildItem -LiteralPath $p.Root -Recurse -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum) / 1GB, 1) } catch {}
+    Remove-Item -LiteralPath $p.Root -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $p.Root) { Write-Log 'Suppression incomplète (fichier en cours d''utilisation) : réessayez après avoir fermé la Toolbox.' 'WARN' }
+    else { Write-Log ("Assistant IA supprimé : {0} Go libérés." -f $gb) 'OK' }
+}
+
 # ---------------------------------------------------------------- Windows Update : pilotes Intel plus anciens
 # Sur certains PC (portables surtout), Windows Update propose et réinstalle sans cesse un pilote Intel plus ANCIEN
 # que celui en place (graphique, Wi-Fi, Bluetooth, audio, chipset…), parce que le pilote ciblé pour le modèle du
