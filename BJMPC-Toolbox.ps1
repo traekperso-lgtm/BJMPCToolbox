@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.3'
+$Script:AppVersion = '3.3.1'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -5852,7 +5852,7 @@ function Build-Assistant {
 try {
     # Sections ; chaque onglet est une page (clé de page, libellé).
     Add-Section 'home' 'Accueil' ([string][char]0xE80F) @(@('dash', 'Vue d''ensemble'), @('summary', 'Résumé pour le client'))
-    Add-Section 'ai' 'Assistant IA' ([string][char]0xE8F2) @(@('ai', 'Assistant de dépannage'))
+    Add-Section 'ai' 'Assistant IA' ([string][char]0xE8F2) @(, @('ai', 'Assistant de dépannage'))
     Add-Section 'repair' 'Réparer' ([string][char]0xE90F) @(@('events', 'Réparation automatique'), @('maint', 'Réparer Windows'), @('care', 'Dépannage et diagnostic'))
     Add-Section 'optim' 'Optimisation et confidentialité' ([string][char]0xE945) @(@('gaming', 'Jeux et alimentation'), @('net', 'Réseau et DNS'), @('sys', 'Stockage'), @('priv', 'Confidentialité'), @('privfw', 'Pare-feu'))
     Add-Section 'perso' 'Personnalisation et divers' ([string][char]0xE771) @(@('boot', 'Démarrage'), @('photos', 'Doublons de photos'), @('display', 'Affichage et OLED'), @('ui', 'Interface et Explorateur'), @('winset', 'Mises à jour et sécurité'))

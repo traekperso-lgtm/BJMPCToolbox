@@ -1,4 +1,4 @@
-﻿BJMPC Toolbox 3.3 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.3.1 - interface graphique (Windows 11)
 =====================================================
 
 NOUVEAUTES 3.3
