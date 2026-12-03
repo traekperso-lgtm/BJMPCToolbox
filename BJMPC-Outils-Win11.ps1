@@ -808,10 +808,12 @@ function Get-DriverDecision {
 
 # ---------------------------------------------------------------- Assistant IA local : moteur llama.cpp + modèle GGUF
 # Tout est optionnel : rien n'est téléchargé sans clic. Le moteur (llama.cpp, MIT) vient de la dernière version publiée
-# sur GitHub (ggml-org/llama.cpp) ; le modèle (Qwen3.5, Apache 2.0) de Hugging Face. Les empreintes SHA-256 publiées
+# sur GitHub (ggml-org/llama.cpp) ; le modèle (LFM3 de Liquid AI, ou Qwen3.5 en Apache 2.0) de Hugging Face. Les empreintes SHA-256 publiées
 # sont vérifiées après téléchargement. Une fois installé, tout fonctionne hors ligne, sur ce PC.
 $Script:AiDir = "$env:ProgramData\BJMPC Toolbox\IA"
 $Script:AiModels = [ordered]@{
+    # LFM3 (Liquid AI) : licence LFM Open 1.0, usage commercial libre sous 10 M$ de chiffre d'affaires annuel.
+    tres_leger = @{ Label = 'LFM3 1.7B (très léger)'; Repos = @('LiquidAI/LFM3-1.7B-GGUF', 'bartowski/LFM3-1.7B-GGUF'); Quant = 'Q4_K_M'; MinRam = 4 }
     leger  = @{ Label = 'Qwen3.5 4B (léger)'; Repos = @('unsloth/Qwen3.5-4B-GGUF', 'bartowski/Qwen_Qwen3.5-4B-GGUF'); Quant = 'Q4_K_M'; MinRam = 8 }
     solide = @{ Label = 'Qwen3.5 9B (plus fiable)'; Repos = @('unsloth/Qwen3.5-9B-GGUF', 'bartowski/Qwen_Qwen3.5-9B-GGUF'); Quant = 'Q4_K_M'; MinRam = 16 }
 }
@@ -896,7 +898,7 @@ function Get-AiState {
         $r = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 2 -UseBasicParsing -ErrorAction Stop
         $ollama = @($r.models | ForEach-Object { [string]$_.name })
     } catch {}
-    $rec = if ($ram -ge 16) { 'solide' } else { 'leger' }
+    $rec = if ($ram -ge 16) { 'solide' } elseif ($ram -lt 8 -or ($ram -lt 12 -and -not $vk)) { 'tres_leger' } else { 'leger' }
     Write-Log ("Mémoire : {0} Go · carte graphique : {1} · accélération Vulkan : {2} · place libre : {3} Go" -f $ram, $(if ($gpu) { $gpu -join ', ' } else { 'aucune' }), $(if ($vk) { 'oui' } else { 'non (processeur seul)' }), $free)
     Write-Log ("Moteur : {0}" -f $(if (Test-Path -LiteralPath $exe) { "installé ($ver)" } else { 'non installé' })) $(if (Test-Path -LiteralPath $exe) { 'OK' } else { 'INFO' })
     if ($models) { foreach ($m in $models) { Write-Log ("Modèle : {0} ({1} Go)" -f $m.Name, $m.GB) 'OK' } } else { Write-Log 'Aucun modèle installé.' }

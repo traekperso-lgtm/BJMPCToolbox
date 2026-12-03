@@ -1,5 +1,11 @@
-﻿BJMPC Toolbox 3.3.1 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.3.2 - interface graphique (Windows 11)
 =====================================================
+
+NOUVEAUTES 3.3.2
+  - Assistant IA : nouveau choix "Installer : tres leger (~1,1 Go)" = LFM3 1,7B de Liquid AI. Le plus rapide,
+    conseille automatiquement aux PC de moins de 8 Go de memoire (ou moins de 12 Go sans carte graphique).
+    Tres bon pour choisir les bons diagnostics, moins a l'aise sur les pannes compliquees (Qwen 9B pour celles-la).
+    Licence LFM Open 1.0 : usage commercial libre tant que le chiffre d'affaires annuel reste sous 10 M$.
 
 NOUVEAUTES 3.3
   - Nouvelle section "Assistant IA" (juste sous Accueil) : un assistant de depannage qui fonctionne SUR CE PC.

@@ -2,7 +2,7 @@
 
 🇫🇷 [Français](#-français) · 🇬🇧 [English](#-english)
 
-> **Version 3.3.1** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
+> **Version 3.3.2** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
 
 ---
 
@@ -21,6 +21,10 @@ Elle est écrite en Windows PowerShell 5.1 (interface WPF), sans installation : 
 - **Sauvegarde automatique des fichiers du client** vers un autre disque, à la demande ou planifiée.
 - **Optimisations dépassées retirées** : Nagle, priorités MMCSS, SysMain désactivé, services « inutiles », Win32PrioritySeparation, compression mémoire, désactivation de HVCI… Elles n'apportent rien de mesurable sur Windows 11 aujourd'hui, ou retirent une protection.
 - **Pilotes revus en profondeur** : entre deux familles de pilotes d'une même puce, c'est la date qui départage (comme le fait Windows), plus le seul numéro de version ; retour arrière réel après une mise à jour.
+
+### Nouveautés de la version 3.3.2
+
+- **Assistant IA** : 3ᵉ modèle « très léger », **LFM3 1,7B** de Liquid AI (~1,1 Go), conseillé automatiquement aux PC à moins de 8 Go de mémoire ou sans carte graphique. Licence LFM Open 1.0 (usage commercial libre sous 10 M$ de chiffre d'affaires).
 
 ### Nouveautés de la version 3.3
 
@@ -212,7 +216,7 @@ BJMPC Toolbox est distribuée sous la licence [PolyForm Noncommercial 1.0.0](LIC
 
 ### Retours
 
-Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.3.1) et, si possible, le journal de `C:\BJMPC-Logs\`.
+Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.3.2) et, si possible, le journal de `C:\BJMPC-Logs\`.
 
 ---
 
@@ -231,6 +235,10 @@ It is written in Windows PowerShell 5.1 (WPF UI) and needs no installation: laun
 - **Automatic backup of the customer's files** to another disk, on demand or scheduled.
 - **Outdated tweaks removed**: Nagle, MMCSS priorities, disabling SysMain, "useless" services, Win32PrioritySeparation, memory compression, disabling HVCI… They bring nothing measurable on today's Windows 11, or remove a protection.
 - **Drivers reviewed in depth**: between two driver families for the same chip, the date decides (as Windows does), no longer the version number alone; a real rollback after an update.
+
+### What's new in version 3.3.2
+
+- **AI assistant**: third "very light" model, **LFM3 1.7B** by Liquid AI (~1.1 GB), recommended automatically on PCs with under 8 GB of RAM or no usable GPU. LFM Open License 1.0 (free commercial use under $10M annual revenue).
 
 ### What's new in version 3.3
 

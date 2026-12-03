@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.3.1'
+$Script:AppVersion = '3.3.2'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -5764,7 +5764,7 @@ function Show-AiState {
     $l += $(if ($St.Exe) { 'Moteur : ' + $St.Version } else { 'Moteur : non installé.' })
     if (@($St.Models).Count) { $l += ('Modèle(s) : ' + ((@($St.Models) | ForEach-Object { '{0} ({1} Go)' -f $_.Name, $_.GB }) -join ', ')) } else { $l += 'Modèle : aucun.' }
     if (@($St.Ollama).Count) { $l += ('Ollama présent : ' + (@($St.Ollama) -join ', ')) }
-    $l += ('Conseillé pour ce PC : ' + $(if ($St.Recommended -eq 'solide') { '« plus fiable » (9B, ~5,7 Go).' } else { '« léger » (4B, ~2,8 Go).' }))
+    $l += ('Conseillé pour ce PC : ' + $(switch ([string]$St.Recommended) { 'solide' { '« plus fiable » (Qwen3.5 9B, ~5,7 Go).' } 'tres_leger' { '« très léger » (LFM3 1,7B, ~1,1 Go).' } default { '« léger » (Qwen3.5 4B, ~2,8 Go).' } }))
     $Script:AiSetupNote.Text = ($l -join [Environment]::NewLine)
     Set-AiIdle
 }
@@ -5772,13 +5772,14 @@ function Show-AiState {
 function Build-Assistant {
     $p = New-Page 'ai' 'Assistant IA' 'Décrivez le problème comme à un technicien : l''assistant lance les diagnostics de la Toolbox, explique ce qu''il trouve et propose les réparations. Il ne peut utiliser que les outils de la Toolbox et demande votre accord avant toute modification. L''IA tourne sur ce PC : rien n''est envoyé sur Internet.'
 
-    $ic = New-Card 'Installation de l''IA locale' 'Moteur llama.cpp (libre, MIT) et modèle Qwen3.5 (Apache 2.0), téléchargés une seule fois depuis GitHub et Hugging Face, empreintes SHA-256 vérifiées. Ensuite, tout fonctionne hors ligne. Le moteur ne tourne que pendant que la Toolbox est ouverte.' 'Optionnel' 'n'
+    $ic = New-Card 'Installation de l''IA locale' 'Moteur llama.cpp (libre, MIT) et un modèle au choix : LFM3 1,7B (Liquid AI, licence LFM Open) ou Qwen3.5 4B / 9B (Apache 2.0), téléchargés une seule fois depuis GitHub et Hugging Face, empreintes SHA-256 vérifiées. Ensuite, tout fonctionne hors ligne. Le moteur ne tourne que pendant que la Toolbox est ouverte.' 'Optionnel' 'n'
     $Script:AiSetupNote = New-Text 'Cliquez sur « Vérifier ».' 13 '#9298A3' 'Normal' -Wrap
     $Script:AiSetupNote.Margin = '0,8,0,4'
     [void]$ic.Body.Children.Add($Script:AiSetupNote)
     $w = New-Object Windows.Controls.WrapPanel
     $w.Margin = '-8,6,0,0'
     [void]$w.Children.Add((New-Btn 'Vérifier' (New-Spec 'tools' 'Get-AiState' 'Assistant IA : état' @{} '' { param($r) Show-AiState $r })))
+    [void]$w.Children.Add((New-Btn 'Installer : très léger (~1,1 Go)' (New-Spec 'tools' 'Install-AiAll -Key tres_leger' 'Assistant IA : installation (très léger)' @{} 'Télécharger le moteur llama.cpp (environ 50 Mo) et le modèle LFM3 1,7B de Liquid AI (environ 1,1 Go) ? Le plus rapide, conseillé pour les PC à 4-8 Go de mémoire ou sans carte graphique. Très bon pour choisir les bons diagnostics, moins à l''aise sur les pannes compliquées.' { param($r) Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
     [void]$w.Children.Add((New-Btn 'Installer : léger (~2,8 Go)' (New-Spec 'tools' 'Install-AiAll -Key leger' 'Assistant IA : installation (léger)' @{} 'Télécharger le moteur llama.cpp (environ 50 Mo) et le modèle Qwen3.5 4B (environ 2,8 Go) ? Conseillé pour 8 à 16 Go de mémoire. Le téléchargement reprend là où il s''est arrêté en cas de coupure.' { param($r) Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } }) -Primary))
     [void]$w.Children.Add((New-Btn 'Installer : plus fiable (~5,7 Go)' (New-Spec 'tools' 'Install-AiAll -Key solide' 'Assistant IA : installation (plus fiable)' @{} 'Télécharger le moteur llama.cpp (environ 50 Mo) et le modèle Qwen3.5 9B (environ 5,7 Go) ? Conseillé à partir de 16 Go de mémoire : raisonne mieux, mais plus lent sans carte graphique.' { param($r) Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
     [void]$w.Children.Add((New-Btn 'Supprimer l''IA' (New-Spec 'tools' 'Remove-AiFiles' 'Assistant IA : suppression' @{} 'Arrêter l''assistant et supprimer le moteur et les modèles (plusieurs Go libérés) ? Rien d''autre n''est modifié.' { param($r) $Script:Ai.Pid = 0; Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
