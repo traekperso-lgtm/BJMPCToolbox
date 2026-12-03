@@ -806,6 +806,104 @@ function Get-DriverDecision {
     return @{ Code = 'ok'; Text = 'À jour'; Install = $false }
 }
 
+# ---------------------------------------------------------------- Windows Update : pilotes Intel plus anciens
+# Sur certains PC (portables surtout), Windows Update propose et réinstalle sans cesse un pilote Intel plus ANCIEN
+# que celui en place (graphique, Wi-Fi, Bluetooth, audio, chipset…), parce que le pilote ciblé pour le modèle du
+# fabricant passe devant le pilote générique Intel plus récent. Correctif ciblé : MASQUER ces seules propositions dans
+# Windows Update (même effet que l'outil « wushowhide » de Microsoft) : elles ne sont plus proposées ni installées
+# automatiquement. Les autres pilotes et mises à jour ne changent pas. Chaque masquage est mémorisé et réversible.
+$Script:WuHideFile = Join-Path (Join-Path $Script:LogDir 'Pilotes') 'Masques-WindowsUpdate.json'
+
+function Get-WuHidden {
+    if (-not (Test-Path -LiteralPath $Script:WuHideFile)) { return @() }
+    try { return @(Get-Content -LiteralPath $Script:WuHideFile -Raw -Encoding UTF8 | ConvertFrom-Json) } catch { return @() }
+}
+
+function Save-WuHidden {
+    param($Items)
+    New-Item -ItemType Directory -Path (Split-Path $Script:WuHideFile) -Force -ErrorAction SilentlyContinue | Out-Null
+    $a = @($Items)
+    if ($a.Count -eq 0) { Remove-Item -LiteralPath $Script:WuHideFile -Force -ErrorAction SilentlyContinue; return }
+    ConvertTo-Json -InputObject $a -Depth 4 | Set-Content -LiteralPath $Script:WuHideFile -Encoding UTF8
+}
+
+function Find-OlderIntelWuDrivers {
+    # Rend les pilotes Intel proposés par Windows Update qui sont plus anciens que le pilote en place sur l'appareil visé.
+    param($Wu, $Devs)
+    $out = New-Object System.Collections.ArrayList
+    foreach ($u in $Wu.Updates) {
+        $prov = [string]$u.DriverProvider; $title = [string]$u.Title; $hw = ([string]$u.DriverHardwareID).ToUpper()
+        $targets = @($Devs | Where-Object { $_.Ids -contains $hw })
+        $intel = ($prov -match 'Intel' -or $title -match '^Intel' -or @($targets | Where-Object { $_.Ven -eq '8086' }).Count -gt 0)
+        if (-not $intel -or $targets.Count -eq 0) { continue }
+        $nd = $null; try { $nd = ([datetime]$u.DriverVerDate).Date } catch {}
+        $nv = ''; if ($title -match '(\d+(?:\.\d+){2,3})\s*$') { $nv = $Matches[1] }
+        $older = @($targets | Where-Object { $_.Inf -and (Compare-DriverAge $nd $nv $_.Date $_.Version) -lt 0 })
+        if ($older.Count -eq 0) { continue }
+        $d = $older[0]
+        [void]$out.Add([pscustomobject]@{
+            UpdateId = ([string]$u.Identity.UpdateID).ToLower(); Title = $title; Device = $d.Name
+            Proposed = ('{0} du {1}' -f $(if ($nv) { $nv } else { '?' }), $(if ($nd) { $nd.ToString('dd/MM/yyyy') } else { '?' }))
+            Current  = ('{0} du {1}' -f $d.Version, $(if ($d.Date) { $d.Date.ToString('dd/MM/yyyy') } else { '?' }))
+            Com = $u
+        })
+    }
+    return @($out)
+}
+
+function Get-IntelWuDowngrades {
+    # Lecture seule : pilotes Intel plus anciens proposés par Windows Update, et ceux déjà masqués par la Toolbox.
+    Write-Log '=== Windows Update : recherche de pilotes Intel plus anciens que ceux en place (1 à 3 minutes) ==='
+    $hidden = @(Get-WuHidden)
+    try { $devs = @(Get-AllDeviceDrivers); $wu = Get-WindowsUpdateDriverList }
+    catch { Write-Log ("Windows Update ne répond pas : " + $_.Exception.Message) 'WARN'; Set-SyncResult @{ Older = @(); Hidden = $hidden; Error = $_.Exception.Message }; return }
+    $old = @(Find-OlderIntelWuDrivers $wu $devs)
+    if ($old.Count -eq 0) { Write-Log 'Ce PC n''est pas concerné : Windows Update ne propose aucun pilote Intel plus ancien que ceux en place.' 'OK' }
+    foreach ($o in $old) { Write-Log ("{0} : proposé {1}, en place {2} ({3})" -f $o.Device, $o.Proposed, $o.Current, $o.Title) 'WARN' }
+    if ($hidden.Count) { Write-Log ("{0} pilote(s) déjà masqué(s) par la Toolbox." -f $hidden.Count) 'OK' }
+    Set-SyncResult @{ Older = @($old | Select-Object UpdateId, Title, Device, Proposed, Current); Hidden = $hidden; Error = '' }
+}
+
+function Hide-IntelWuDowngrades {
+    # Masque dans Windows Update les seuls pilotes Intel plus anciens que ceux en place (revérifiés à l'instant).
+    Write-Log '=== Windows Update : masquage des pilotes Intel plus anciens ==='
+    try { $devs = @(Get-AllDeviceDrivers); $wu = Get-WindowsUpdateDriverList }
+    catch { Write-Log ("Windows Update ne répond pas : " + $_.Exception.Message) 'WARN'; return }
+    $old = @(Find-OlderIntelWuDrivers $wu $devs)
+    if ($old.Count -eq 0) { Write-Log 'Rien à masquer : aucun pilote Intel plus ancien n''est proposé sur ce PC.' 'OK'; return }
+    $rec = New-Object System.Collections.ArrayList
+    foreach ($h in @(Get-WuHidden)) { [void]$rec.Add($h) }
+    $n = 0
+    foreach ($o in $old) {
+        try { $o.Com.IsHidden = $true } catch { Write-Log ("Masquage refusé : {0} ({1})" -f $o.Title, $_.Exception.Message) 'WARN'; continue }
+        if (-not $o.Com.IsHidden) { Write-Log ("Masquage sans effet : {0}" -f $o.Title) 'WARN'; continue }
+        if (-not @($rec | Where-Object { $_.UpdateId -eq $o.UpdateId }).Count) {
+            [void]$rec.Add([pscustomobject]@{ UpdateId = $o.UpdateId; Title = $o.Title; Device = $o.Device; Proposed = $o.Proposed; Current = $o.Current; When = (Get-Date -Format 'yyyy-MM-dd HH:mm') })
+        }
+        $n++
+        Write-Log ("Masqué : {0} pour {1} (proposé {2}, en place {3})" -f $o.Title, $o.Device, $o.Proposed, $o.Current) 'OK'
+    }
+    Save-WuHidden $rec
+    Write-Log ("{0} pilote(s) masqué(s) : Windows Update ne les proposera ni ne les installera plus. Un pilote Intel plus RÉCENT reste proposé normalement. Relancez l'analyse après une grosse mise à jour de Windows." -f $n) 'OK'
+}
+
+function Show-IntelWuDowngrades {
+    # Annulation : ré-affiche dans Windows Update les pilotes masqués par la Toolbox.
+    Write-Log '=== Windows Update : fin du masquage des pilotes Intel ==='
+    $rec = @(Get-WuHidden)
+    if ($rec.Count -eq 0) { Write-Log 'Aucun pilote masqué par la Toolbox.' 'OK'; return }
+    try { $res = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=1 and Type='Driver'") }
+    catch { Write-Log ("Windows Update ne répond pas : " + $_.Exception.Message) 'WARN'; return }
+    $ids = @($rec | ForEach-Object { [string]$_.UpdateId })
+    $n = 0
+    foreach ($u in $res.Updates) {
+        if ($ids -notcontains ([string]$u.Identity.UpdateID).ToLower()) { continue }
+        try { $u.IsHidden = $false; $n++; Write-Log ("De nouveau proposé : {0}" -f $u.Title) 'OK' } catch { Write-Log ("{0} : {1}" -f $u.Title, $_.Exception.Message) 'WARN' }
+    }
+    Save-WuHidden @()
+    Write-Log ("{0} pilote(s) de nouveau proposé(s) par Windows Update ; les autres ne sont plus au catalogue." -f $n) 'OK'
+}
+
 function Get-DriverAnalysis {
     # Lecture seule : chaque appareil, son pilote, ce que propose Windows Update et la décision de la Toolbox.
     Write-Log '=== Analyse complète des pilotes (lecture seule) ==='

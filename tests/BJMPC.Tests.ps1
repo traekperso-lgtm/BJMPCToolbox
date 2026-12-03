@@ -341,6 +341,27 @@ $Sync.Result = @{ Found = @($found | Where-Object { $_ -like '*BJTestGame*' }); 
     }
 }
 
+Describe 'Windows Update : pilotes Intel plus anciens' {
+    It 'Repère seulement le pilote Intel plus ancien que celui en place' {
+        $r = Invoke-Engine 'tools' @'
+$d1 = [pscustomobject]@{ Name = 'Intel Wi-Fi'; Ids = @('PCI\VEN_8086&DEV_51F0'); Ven = '8086'; Inf = 'oem12.inf'; Version = '23.60.0.10'; Date = [datetime]'2026-06-01' }
+$d2 = [pscustomobject]@{ Name = 'Intel Bluetooth'; Ids = @('USB\VID_8087&PID_0033'); Ven = ''; Inf = 'oem13.inf'; Version = '23.10.0.2'; Date = [datetime]'2025-11-01' }
+$d3 = [pscustomobject]@{ Name = 'Realtek Audio'; Ids = @('HDAUDIO\FUNC_01&VEN_10EC'); Ven = '10EC'; Inf = 'oem14.inf'; Version = '6.0.9700.1'; Date = [datetime]'2026-05-01' }
+function U($id, $hw, $prov, $title, $date) { [pscustomobject]@{ Identity = [pscustomobject]@{ UpdateID = $id }; DriverHardwareID = $hw; DriverProvider = $prov; Title = $title; DriverVerDate = [datetime]$date; IsHidden = $false } }
+$wu = @{ Updates = @(
+    (U 'A0000000-0000-0000-0000-000000000001' 'PCI\VEN_8086&DEV_51F0' 'Intel' 'Intel - Net - 22.250.1.2' '2023-08-01'),
+    (U 'A0000000-0000-0000-0000-000000000002' 'USB\VID_8087&PID_0033' 'Intel Corporation' 'Intel Corporation - Bluetooth - 23.40.0.3' '2026-03-01'),
+    (U 'A0000000-0000-0000-0000-000000000003' 'HDAUDIO\FUNC_01&VEN_10EC' 'Realtek' 'Realtek - MEDIA - 6.0.9600.1' '2024-01-01')) }
+$o = @(Find-OlderIntelWuDrivers $wu @($d1, $d2, $d3))
+$Sync.Result = @{ N = $o.Count; Id = [string]$o[0].UpdateId; Dev = [string]$o[0].Device }
+'@
+        $r.Errors | Should -BeNullOrEmpty
+        $r.Result.N | Should -Be 1
+        $r.Result.Id | Should -Be 'a0000000-0000-0000-0000-000000000001'
+        $r.Result.Dev | Should -Be 'Intel Wi-Fi'
+    }
+}
+
 Describe 'NVIDIA : services et journal' {
     It 'Analyse et actions sans erreur sur un PC sans carte NVIDIA, rien n''est modifié' {
         $r = Invoke-Engine 'opt' @'

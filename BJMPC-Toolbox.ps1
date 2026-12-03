@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.2'
+$Script:AppVersion = '3.2.1'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -3109,6 +3109,23 @@ function Show-OutboundApps {
     }
 }
 
+function Show-IntelWuState {
+    param($St)
+    if (-not $St) { $Script:IntelWuNote.Text = 'Analyse impossible.'; return }
+    $l = @()
+    if ($St.Error) { $l += ('Windows Update ne répond pas : ' + [string]$St.Error) }
+    elseif (-not @($St.Older).Count) { $l += 'Ce PC n''est pas concerné : aucun pilote Intel plus ancien n''est proposé.' }
+    else {
+        $l += ('{0} pilote(s) Intel plus ancien(s) proposé(s) : « Masquer les pilotes Intel plus anciens » conseillé.' -f @($St.Older).Count)
+        foreach ($o in @($St.Older)) { $l += ('  • {0} : proposé {1}, en place {2}' -f $o.Device, $o.Proposed, $o.Current) }
+    }
+    if (@($St.Hidden).Count) {
+        $l += ('Déjà masqué(s) par la Toolbox : {0}' -f @($St.Hidden).Count)
+        foreach ($h in @($St.Hidden)) { $l += ('  • {0} ({1})' -f $h.Device, $h.Proposed) }
+    }
+    $Script:IntelWuNote.Text = ($l -join [Environment]::NewLine)
+}
+
 function Show-NvidiaStale { try { $Script:NvNote.Text = 'Terminé. « Analyser » pour voir le nouvel état.' } catch {} }
 
 function Show-NvidiaState {
@@ -3998,6 +4015,19 @@ function Build-Drivers {
     [void]$vc.Body.Children.Add($Script:DrvVendorPanel)
     [void]$Script:DrvTabs['upd'].Panel.Children.Add($vc.Card)
 
+    # Windows Update qui propose (et réinstalle) un pilote Intel plus ancien que celui en place
+    $ic = New-Card 'Windows Update : pilotes Intel plus anciens' 'Sur certains PC, Windows Update propose et réinstalle sans cesse un pilote Intel plus ancien que celui en place (graphique, Wi-Fi, Bluetooth, audio, chipset). L''analyse dit si ce PC est concerné ; « Masquer » cache uniquement ces propositions-là dans Windows Update (comme l''outil wushowhide de Microsoft). Les pilotes Intel plus récents et toutes les autres mises à jour restent proposés. Réversible.' 'Annulable' 'g'
+    $Script:IntelWuNote = New-Text 'Cliquez sur « Analyser » (1 à 3 minutes, lecture seule).' 13 '#9298A3' 'Normal' -Wrap
+    $Script:IntelWuNote.Margin = '0,8,0,4'
+    [void]$ic.Body.Children.Add($Script:IntelWuNote)
+    $iw = New-Object Windows.Controls.WrapPanel
+    $iw.Margin = '-8,6,0,0'
+    [void]$iw.Children.Add((New-Btn 'Analyser' (New-Spec 'tools' 'Get-IntelWuDowngrades' 'Pilotes Intel plus anciens : analyse' @{} '' { param($r) Show-IntelWuState $r }) -Primary))
+    [void]$iw.Children.Add((New-Btn 'Masquer les pilotes Intel plus anciens' (New-Spec 'tools' 'Hide-IntelWuDowngrades' 'Pilotes Intel plus anciens masqués' @{} 'Masquer dans Windows Update les pilotes Intel plus anciens que ceux en place ? Ils ne seront plus proposés ni installés automatiquement. Annulable avec « Ne plus masquer ».' { param($r) try { $Script:IntelWuNote.Text = 'Terminé. « Analyser » pour voir le nouvel état.' } catch {} })))
+    [void]$iw.Children.Add((New-Btn 'Ne plus masquer' (New-Spec 'tools' 'Show-IntelWuDowngrades' 'Pilotes Intel de nouveau proposés' @{} '' { param($r) try { $Script:IntelWuNote.Text = 'Terminé. « Analyser » pour voir le nouvel état.' } catch {} })))
+    [void]$ic.Body.Children.Add($iw)
+    [void]$Script:DrvTabs['upd'].Panel.Children.Add($ic.Card)
+
     # =============== Pilotes installés (magasin)
     $c = New-Card 'Pilotes installés (magasin de pilotes)' 'Les pilotes tiers conservés par Windows, comme dans DriverStore Explorer. Les anciennes versions (une plus récente existe) peuvent être supprimées pour gagner de la place. Une copie de chaque pilote supprimé est d''abord enregistrée dans C:\BJMPC-Logs\Pilotes ; un pilote utilisé par un appareil est refusé par Windows, ceux nécessaires au démarrage sont protégés.' 'Sauvegarde automatique' 'g'
     $an = New-Spec 'tools' 'Get-DriverStoreList' 'Analyse du magasin de pilotes' @{} '' { param($r) Show-DriverList $r; Set-DriverChecks 'none' }
@@ -4223,7 +4253,9 @@ $Script:PlainMap = @(
     @{ K = '^Get-PrinterDiagnostic'; C = 'skip'; T = '' }
     @{ K = '^Get-StorageReport|^Show-NvmeState'; C = 'skip'; T = '' }
     @{ K = '^Get-TelemetryFirewallReport|^Get-OutboundAppsReport'; C = 'skip'; T = '' }
-    @{ K = '^Get-NvidiaState|^Start-NvidiaApp|^Stop-NvidiaServices'; C = 'skip'; T = '' }
+    @{ K = '^Get-NvidiaState|^Start-NvidiaApp|^Stop-NvidiaServices|^Get-IntelWuDowngrades'; C = 'skip'; T = '' }
+    @{ K = '^Hide-IntelWuDowngrades'; C = 'repar'; T = 'Nous avons empêché Windows Update de remplacer certains pilotes Intel par des versions plus anciennes.' }
+    @{ K = '^Show-IntelWuDowngrades'; C = 'skip'; T = '' }
     @{ K = '^Set-NvidiaLogFix|^Set-NvidiaOnDemand|^Set-NvidiaDisplayContainer'; C = 'vitesse'; T = 'Nous avons empêché les logiciels NVIDIA d''user le disque et de tourner pour rien en arrière-plan.' }
     @{ K = '^Block-ProgramsOutbound'; C = 'prive'; T = 'Nous avons coupé l''accès à Internet de programmes que vous avez choisis.' }
     @{ K = '^Get-PrinterDriverReport'; C = 'skip'; T = '' }
