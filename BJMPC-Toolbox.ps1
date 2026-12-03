@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.2.1'
+$Script:AppVersion = '3.2.2'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -1406,6 +1406,12 @@ function Build-Maintenance {
     Add-Row $rst.Body 'Windows Search' 'L''index est reconstruit en arrière-plan.' '' 'n' @((New-Btn 'Reconstruire' (New-Spec 'maint' 'Reset-Search' 'Windows Search')))
     Add-Row $rst.Body 'Modes d''alimentation' 'Restaure les plans par défaut de Windows.' '' 'n' @((New-Btn 'Restaurer' (New-Spec 'maint' 'Reset-PowerPlan' 'Modes d''alimentation')))
     [void]$p.Children.Add($rst.Card)
+
+    $wss = New-Card 'Windows Search et SysMain disparus' 'Certains « optimiseurs » et Windows allégés désactivent ou suppriment ces services : recherche lente ou vide dans le menu Démarrage et l''Explorateur, applications plus lentes à s''ouvrir. Le diagnostic dit ce qui manque ; la réparation remet la fonctionnalité Windows, récupère le fichier par SFC si besoin, recrée le service avec sa configuration d''origine de Windows 11 et vérifie qu''il démarre. Un point de restauration est créé avant.' 'Point de restauration' 'n'
+    Add-Row $wss.Body 'Diagnostic' 'État des deux services, de leurs fichiers, de la fonctionnalité Windows Search et du préchargement. Lecture seule.' '' 'n' @((New-Btn 'Analyser' (New-Spec 'maint' 'Get-SearchSysMainState' 'Windows Search et SysMain : diagnostic') -Primary))
+    Add-Row $wss.Body 'Windows Search' 'Réactive la fonctionnalité si elle a été retirée, réinstalle le service s''il a disparu, le remet en automatique (différé) et le démarre. L''index se reconstruit ensuite en arrière-plan.' '' 'n' @((New-Btn 'Réparer Windows Search' (New-Spec 'maint' 'Repair-SearchService' 'Réparation de Windows Search' @{} 'Réparer ou réinstaller Windows Search ? Un point de restauration est créé avant ; un redémarrage peut être demandé.')))
+    Add-Row $wss.Body 'SysMain' 'Réinstalle le service s''il a disparu (avec sa place dans le groupe svchost), le remet en automatique, rétablit le préchargement de Windows et le démarre.' '' 'n' @((New-Btn 'Réparer SysMain' (New-Spec 'maint' 'Repair-SysMainService' 'Réparation de SysMain' @{} 'Réparer ou réinstaller SysMain ? Un point de restauration est créé avant ; un redémarrage peut être demandé.')))
+    [void]$p.Children.Add($wss.Card)
 
     # Deuxième onglet de la section Réparer : les petites actions du quotidien.
     $p = New-Page 'care' 'Dépannage et diagnostic' 'Bilan rapide, petits dépannages du quotidien et diagnostics en lecture seule (matériel, réseau, sécurité, système). Le nettoyage du disque est dans Optimisation et confidentialité > Stockage.'
@@ -4235,6 +4241,9 @@ $Script:PlainMap = @(
     @{ K = '^Start-MemoryDiagnostic|¦Diagnostic de la mémoire'; C = 'verif'; T = 'Nous avons préparé un test de la mémoire de votre ordinateur. Il se fera au prochain démarrage.' }
     @{ K = '^Invoke-FullSequence|¦Séquence complète'; C = 'repar'; T = 'Nous avons fait une grande vérification : les fichiers essentiels de Windows, puis votre disque. Ce qui était abîmé a été réparé.' }
     @{ K = '^Invoke-SFC|¦SFC'; C = 'repar'; T = 'Nous avons vérifié les fichiers essentiels de Windows et réparé ceux qui étaient abîmés.' }
+    @{ K = '^Get-SearchSysMainState'; C = 'skip'; T = '' }
+    @{ K = '^Repair-SearchService'; C = 'repar'; T = 'Nous avons remis en place la recherche de Windows, qui avait été désactivée ou supprimée.' }
+    @{ K = '^Repair-SysMainService'; C = 'repar'; T = 'Nous avons remis en place le service qui accélère l''ouverture des applications, qui avait été désactivé ou supprimé.' }
     @{ K = '^Invoke-DISM|¦DISM'; C = 'repar'; T = 'Nous avons contrôlé le cœur de Windows pour nous assurer qu''il est en bon état.' }
     @{ K = '¦CHKDSK \(planification\)'; C = 'repar'; T = 'Nous avons programmé une vérification approfondie de votre disque. Elle se fera au prochain démarrage et peut prendre un peu de temps.' }
     @{ K = '^Invoke-Chkdsk|¦CHKDSK'; C = 'repar'; T = 'Nous avons contrôlé que votre disque ne présente pas de problème.' }

@@ -1,5 +1,17 @@
-﻿BJMPC Toolbox 3.2.1 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.2.2 - interface graphique (Windows 11)
 =====================================================
+
+NOUVEAUTES 3.2.2
+  - Reparer > Reparer Windows : carte "Windows Search et SysMain disparus" (souvent desactives ou supprimes par
+    des "optimiseurs" et des Windows alleges).
+       Analyser (lecture seule) : etat des services, fichiers SearchIndexer.exe / sysmain.dll, fonctionnalite
+         Windows Search, groupe svchost de SysMain, prechargement (EnablePrefetcher).
+       Reparer Windows Search : fonctionnalite reactivee si retiree, fichier recupere par SFC si absent, service
+         recree s'il a ete supprime (configuration d'origine : automatique differe, LocalSystem), demarrage verifie ;
+         l'index se reconstruit ensuite.
+       Reparer SysMain : fichier recupere par SFC si absent, SysMain remis dans son groupe svchost, service recree
+         s'il a ete supprime (automatique, LocalSystem, sysmain.dll), prechargement remis a 3, demarrage verifie.
+       Point de restauration avant chaque reparation ; un redemarrage peut etre demande.
 
 NOUVEAUTES 3.2.1
   - Logiciels et pilotes > Pilotes > Mises a jour : carte "Windows Update : pilotes Intel plus anciens".

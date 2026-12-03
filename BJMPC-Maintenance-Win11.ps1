@@ -458,6 +458,133 @@ function Reset-Search {
     catch { Write-Log "Windows Search n'a pas redémarré : $($_.Exception.Message)" 'WARN' }
 }
 
+# ---------------------------------------------------------------- Windows Search et SysMain disparus
+# Certains « optimiseurs » et versions allégées de Windows désactivent, voire SUPPRIMENT, ces deux services (clé de
+# service effacée, fonctionnalité Windows Search retirée, préchargement coupé). Ici : diagnostic, puis remise en état
+# par la voie la plus officielle disponible : fonctionnalité Windows, SFC pour le fichier, recréation du service par
+# le gestionnaire de services (sc.exe) avec la configuration d'origine de Windows 11, et vérification réelle à la fin.
+$Script:SearchFeature = 'SearchEngine-Client-Package'
+
+function Get-SvcStartLabel {
+    param([string]$Name)
+    $k = "HKLM:\SYSTEM\CurrentControlSet\Services\$Name"
+    try { $p = Get-ItemProperty -LiteralPath $k -ErrorAction Stop } catch { return '' }
+    switch ([int]$p.Start) { 2 { if ($p.DelayedAutostart -eq 1) { 'automatique (différé)' } else { 'automatique' } } 3 { 'manuel' } 4 { 'désactivé' } default { [string]$p.Start } }
+}
+
+function Get-SearchSysMainState {
+    # Lecture seule : état des deux services, de leurs fichiers et de ce qui peut les bloquer.
+    Write-Log '=== Windows Search et SysMain : diagnostic (lecture seule) ==='
+    $sys = Join-Path $env:SystemRoot 'System32'
+    $feat = ''
+    try { $feat = [string](Get-WindowsOptionalFeature -Online -FeatureName $Script:SearchFeature -ErrorAction Stop).State } catch { $feat = 'inconnu' }
+    foreach ($x in @(
+        @{ N = 'WSearch'; L = 'Windows Search (indexation)'; F = (Join-Path $sys 'SearchIndexer.exe') },
+        @{ N = 'SysMain'; L = 'SysMain (préchargement en mémoire)'; F = (Join-Path $sys 'sysmain.dll') })) {
+        $s = Get-Service -Name $x.N -ErrorAction SilentlyContinue
+        $file = Test-Path -LiteralPath $x.F
+        if (-not $s) { Write-Log ("{0} : SERVICE ABSENT (supprimé) · fichier {1} {2}" -f $x.L, (Split-Path $x.F -Leaf), $(if ($file) { 'présent' } else { 'ABSENT' })) 'WARN'; continue }
+        $st = Get-SvcStartLabel $x.N
+        $lvl = if ($s.Status -eq 'Running') { 'OK' } else { 'WARN' }
+        Write-Log ("{0} : {1}, démarrage {2} · fichier {3}" -f $x.L, $(if ($s.Status -eq 'Running') { 'en marche' } else { 'arrêté' }), $st, $(if ($file) { 'présent' } else { 'ABSENT' })) $lvl
+    }
+    Write-Log ("Fonctionnalité Windows « Windows Search » ({0}) : {1}" -f $Script:SearchFeature, $feat) $(if ($feat -eq 'Enabled') { 'OK' } else { 'WARN' })
+    $grp = @()
+    try { $grp = @((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Svchost' -Name LocalSystemNetworkRestricted -ErrorAction Stop).LocalSystemNetworkRestricted) } catch {}
+    if ($grp -notcontains 'SysMain') { Write-Log 'SysMain absent du groupe svchost LocalSystemNetworkRestricted : il ne peut pas démarrer.' 'WARN' }
+    $pf = $null; try { $pf = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters' -Name EnablePrefetcher -ErrorAction Stop).EnablePrefetcher } catch {}
+    if ($pf -eq 0) { Write-Log 'Préchargement Windows coupé (EnablePrefetcher = 0 ; défaut : 3).' 'WARN' }
+    Write-Log 'Pour réparer : boutons « Réparer Windows Search » et « Réparer SysMain ». Un point de restauration est créé avant.' 'INFO'
+}
+
+function Restore-SvcFile {
+    # Fichier système manquant : SFC le recopie depuis le magasin de composants.
+    param([string]$Path)
+    if (Test-Path -LiteralPath $Path) { return $true }
+    Write-Log ("Fichier manquant : {0}. Récupération par SFC depuis le magasin de composants…" -f $Path) 'WARN'
+    Invoke-Native 'sfc.exe' ('/scanfile="' + $Path + '"')
+    if (Test-Path -LiteralPath $Path) { Write-Log 'Fichier récupéré.' 'OK'; return $true }
+    Write-Log 'SFC n''a pas pu le récupérer : lancez « Vérifier et réparer » (DISM) puis SFC, ou une réinstallation sur place de Windows (garde fichiers et applications).' 'WARN'
+    return $false
+}
+
+function Start-SvcChecked {
+    param([string]$Name, [string]$Label)
+    try { Start-Service -Name $Name -ErrorAction Stop } catch {}
+    Start-Sleep -Seconds 3
+    $s = Get-Service -Name $Name -ErrorAction SilentlyContinue
+    if ($s -and $s.Status -eq 'Running') { Write-Log ("{0} : en marche, démarrage {1}." -f $Label, (Get-SvcStartLabel $Name)) 'OK'; return $true }
+    Write-Log ("{0} : installé ({1}) mais pas démarré pour l'instant ; redémarrez le PC puis relancez le diagnostic." -f $Label, (Get-SvcStartLabel $Name)) 'WARN'
+    $Script:RebootNeeded = $true
+    return $false
+}
+
+function Repair-SearchService {
+    Write-Log '=== Réparation de Windows Search ==='
+    New-RestorePoint
+    $exe = Join-Path $env:SystemRoot 'System32\SearchIndexer.exe'
+    # 1. Fonctionnalité Windows retirée : la remettre (voie officielle, recrée service et fichiers)
+    $feat = $null
+    try { $feat = Get-WindowsOptionalFeature -Online -FeatureName $Script:SearchFeature -ErrorAction Stop } catch {}
+    if ($feat -and [string]$feat.State -ne 'Enabled') {
+        Write-Log ("Fonctionnalité Windows Search : {0}. Réactivation (peut télécharger depuis Windows Update)…" -f $feat.State) 'WARN'
+        try {
+            $r = Enable-WindowsOptionalFeature -Online -FeatureName $Script:SearchFeature -All -NoRestart -ErrorAction Stop
+            Write-Log 'Fonctionnalité Windows Search réactivée.' 'OK'
+            if ($r.RestartNeeded) { $Script:RebootNeeded = $true; Write-Log 'Redémarrage nécessaire pour la terminer.' 'WARN' }
+        } catch { Write-Log ("Réactivation refusée : {0}" -f $_.Exception.Message) 'WARN' }
+    }
+    if (-not (Restore-SvcFile $exe)) { return }
+    # 2. Service supprimé : recréé tel que dans Windows 11 (processus propre, LocalSystem, automatique différé)
+    if (-not (Get-Service -Name WSearch -ErrorAction SilentlyContinue)) {
+        if ($Script:RebootNeeded) { Write-Log 'Service pas encore présent : redémarrez pour terminer la réactivation, puis relancez le diagnostic.' 'WARN'; return }
+        Write-Log 'Service WSearch absent : recréation avec la configuration d''origine.' 'WARN'
+        Invoke-Native 'sc.exe' ('create WSearch binPath= "' + $exe + ' /Embedding" type= own start= delayed-auto obj= LocalSystem depend= RPCSS/BrokerInfrastructure DisplayName= "Windows Search"')
+        if (-not (Get-Service -Name WSearch -ErrorAction SilentlyContinue)) { Write-Log 'Création du service refusée.' 'WARN'; return }
+        try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\WSearch' -Name Description -Value '@%systemroot%\system32\SearchIndexer.exe,-104' -ErrorAction Stop } catch {}
+        Invoke-Native 'sc.exe' 'failure WSearch reset= 86400 actions= restart/30000/restart/60000//'
+        # Configuration de l'indexeur reconstruite au premier démarrage
+        try { New-Item -Path 'HKLM:\SOFTWARE\Microsoft\Windows Search' -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows Search' -Name SetupCompletedSuccessfully -Value 0 -Type DWord -ErrorAction Stop } catch {}
+    } elseif ((Get-SvcStartLabel 'WSearch') -match 'désactivé|manuel') {
+        Invoke-Native 'sc.exe' 'config WSearch start= delayed-auto'
+    }
+    [void](Start-SvcChecked 'WSearch' 'Windows Search')
+}
+
+function Repair-SysMainService {
+    Write-Log '=== Réparation de SysMain ==='
+    New-RestorePoint
+    $dll = Join-Path $env:SystemRoot 'System32\sysmain.dll'
+    if (-not (Restore-SvcFile $dll)) { return }
+    # 1. Appartenance au groupe svchost (sans elle, le service ne peut pas être chargé)
+    $hk = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Svchost'
+    try {
+        $grp = @((Get-ItemProperty $hk -Name LocalSystemNetworkRestricted -ErrorAction Stop).LocalSystemNetworkRestricted)
+        if ($grp -notcontains 'SysMain') { Set-ItemProperty $hk -Name LocalSystemNetworkRestricted -Value ([string[]]($grp + 'SysMain')) -Type MultiString -ErrorAction Stop; Write-Log 'SysMain remis dans le groupe svchost LocalSystemNetworkRestricted.' 'OK'; $Script:RebootNeeded = $true }
+    } catch { Write-Log ("Groupe svchost : {0}" -f $_.Exception.Message) 'WARN' }
+    # 2. Service supprimé : recréé tel que dans Windows 11 (svchost partagé, LocalSystem, automatique)
+    if (-not (Get-Service -Name SysMain -ErrorAction SilentlyContinue)) {
+        Write-Log 'Service SysMain absent : recréation avec la configuration d''origine.' 'WARN'
+        Invoke-Native 'sc.exe' ('create SysMain binPath= "' + $env:SystemRoot + '\system32\svchost.exe -k LocalSystemNetworkRestricted -p" type= share start= auto obj= LocalSystem depend= rpcss/fileinfo DisplayName= "SysMain"')
+        if (-not (Get-Service -Name SysMain -ErrorAction SilentlyContinue)) { Write-Log 'Création du service refusée.' 'WARN'; return }
+        $pk = 'HKLM:\SYSTEM\CurrentControlSet\Services\SysMain\Parameters'
+        try {
+            New-Item -Path $pk -Force -ErrorAction Stop | Out-Null
+            New-ItemProperty -Path $pk -Name ServiceDll -Value '%SystemRoot%\System32\sysmain.dll' -PropertyType ExpandString -Force -ErrorAction Stop | Out-Null
+            New-ItemProperty -Path $pk -Name ServiceDllUnloadOnStop -Value 1 -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+            New-ItemProperty -Path $pk -Name ServiceMain -Value 'SysMtServiceMain' -PropertyType String -Force -ErrorAction Stop | Out-Null
+        } catch { Write-Log ("Paramètres du service : {0}" -f $_.Exception.Message) 'WARN'; return }
+        try { Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\SysMain' -Name Description -Value '@%SystemRoot%\system32\sysmain.dll,-1001' -ErrorAction Stop } catch {}
+        Invoke-Native 'sc.exe' 'failure SysMain reset= 86400 actions= restart/60000/restart/60000//'
+    } elseif ((Get-SvcStartLabel 'SysMain') -match 'désactivé|manuel') {
+        Invoke-Native 'sc.exe' 'config SysMain start= auto'
+    }
+    # 3. Préchargement de Windows coupé par un « optimiseur » : valeur par défaut (3)
+    $pp = 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters'
+    try { if ((Get-ItemProperty $pp -Name EnablePrefetcher -ErrorAction Stop).EnablePrefetcher -eq 0) { Set-ItemProperty $pp -Name EnablePrefetcher -Value 3 -Type DWord; Write-Log 'Préchargement Windows remis par défaut (EnablePrefetcher = 3).' 'OK' } } catch {}
+    [void](Start-SvcChecked 'SysMain' 'SysMain')
+}
+
 function Reset-PowerPlan {
     Write-Log "Restauration des modes d'alimentation par défaut"
     Invoke-Native 'powercfg.exe' '-restoredefaultschemes'

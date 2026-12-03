@@ -341,6 +341,21 @@ $Sync.Result = @{ Found = @($found | Where-Object { $_ -like '*BJTestGame*' }); 
     }
 }
 
+Describe 'Windows Search et SysMain : diagnostic' {
+    It 'Le diagnostic tourne sans erreur et ne modifie rien' {
+        $before = @(Get-Service WSearch, SysMain -ErrorAction SilentlyContinue | ForEach-Object { '{0}={1}' -f $_.Name, $_.StartType })
+        $r = Invoke-Engine 'maint' @'
+$Script:LogFile = Join-Path $env:TEMP 'bjmpc-test-wss.log'
+Get-SearchSysMainState
+$Sync.Result = @{ Log = @(Get-Content -LiteralPath $Script:LogFile -Encoding UTF8 | ForEach-Object { [string]$_ }) }
+'@
+        $r.Errors | Should -BeNullOrEmpty
+        (@($r.Result.Log) -join ' ') | Should -Match 'SysMain'
+        $after = @(Get-Service WSearch, SysMain -ErrorAction SilentlyContinue | ForEach-Object { '{0}={1}' -f $_.Name, $_.StartType })
+        ($after -join ';') | Should -Be ($before -join ';')
+    }
+}
+
 Describe 'Windows Update : pilotes Intel plus anciens' {
     It 'Repère seulement le pilote Intel plus ancien que celui en place' {
         $r = Invoke-Engine 'tools' @'
