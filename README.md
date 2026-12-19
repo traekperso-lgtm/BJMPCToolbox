@@ -2,7 +2,7 @@
 
 🇫🇷 [Français](#-français) · 🇬🇧 [English](#-english)
 
-> **Version 3.3.2** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
+> **3.3.3 — version de test / test build** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
 
 ---
 
@@ -22,13 +22,21 @@ Elle est écrite en Windows PowerShell 5.1 (interface WPF), sans installation : 
 - **Optimisations dépassées retirées** : Nagle, priorités MMCSS, SysMain désactivé, services « inutiles », Win32PrioritySeparation, compression mémoire, désactivation de HVCI… Elles n'apportent rien de mesurable sur Windows 11 aujourd'hui, ou retirent une protection.
 - **Pilotes revus en profondeur** : entre deux familles de pilotes d'une même puce, c'est la date qui départage (comme le fait Windows), plus le seul numéro de version ; retour arrière réel après une mise à jour.
 
+### 3.3.3 en validation
+
+La branche de test suspend la bascule NVMe et la mise à jour intégrée. La vérification de version est manuelle. Chaque réparation IA demande un accord. Le profil de jeu conserve les préférences de capture. Le nettoyage courant préserve la corbeille et les rapports de panne.
+
+Le miroir conserve les retraits sans purge automatique. Surveiller la capacité et tester une restauration. Une tâche déjà installée peut encore utiliser le script antérieur. Contrôler sa version avant toute intervention. Les anciens journaux sans identité fiable ne prouvent pas le succès de la configuration active.
+
+Les essais Pester modifient des paramètres Windows. Utiliser uniquement une machine virtuelle jetable. Les contrôles locaux ne valent pas validation matérielle. Les notes des anciennes versions ci-dessous décrivent les comportements historiques.
+
 ### Nouveautés de la version 3.3.2
 
 - **Assistant IA** : 3ᵉ modèle « très léger », **LFM3 1,7B** de Liquid AI (~1,1 Go), conseillé automatiquement aux PC à moins de 8 Go de mémoire ou sans carte graphique. Licence LFM Open 1.0 (usage commercial libre sous 10 M$ de chiffre d'affaires).
 
 ### Nouveautés de la version 3.3
 
-- **Assistant IA local** (nouvelle section) : on décrit le problème, l'assistant lance les diagnostics de la Toolbox, explique et propose les réparations. Il ne peut appeler **que** les actions de la Toolbox (aucune commande libre), demande l'accord avant toute modification (option : réparations sans risque automatiques) et crée un point de restauration avant la première. Moteur llama.cpp + modèle Qwen3.5 4B (~2,8 Go) ou 9B (~5,7 Go), téléchargés sur demande avec vérification SHA-256 ; ensuite tout fonctionne hors ligne. Ollama est utilisé s'il est déjà installé. Rien ne tourne en arrière-plan une fois la Toolbox fermée.
+- **Assistant IA local** (nouvelle section) : on décrit le problème, l'assistant lance les diagnostics de la Toolbox, explique et propose les réparations. Il ne peut appeler **que** les actions de la Toolbox (aucune commande libre), demande l'accord avant toute modification. Certains outils utilisent Internet. Moteur llama.cpp + modèle Qwen3.5 4B (~2,8 Go) ou 9B (~5,7 Go), téléchargés sur demande avec vérification SHA-256 ; ensuite tout fonctionne hors ligne. Ollama est utilisé s'il est déjà installé. Rien ne tourne en arrière-plan une fois la Toolbox fermée.
 
 ### Nouveautés de la version 3.2.2
 
@@ -135,9 +143,9 @@ Le détail, version par version, est dans [`LISEZMOI.txt`](LISEZMOI.txt).
 ### Lancer l'outil
 
 **Avec l'installateur :** dans les [Releases](https://github.com/traekperso-lgtm/BJMPCToolbox/releases), lancez
-`BJMPC-Toolbox-<version>-Setup.exe`, puis « BJMPC Toolbox » dans le menu Démarrer. L'installateur et les scripts sont
-signés « BJMPC Informatique » : pour que Windows reconnaisse l'éditeur, lancez d'abord une fois
-`Installer-certificat-BJMPC.cmd`, fourni à côté (voir `certificat/LISEZMOI-certificat.txt`).
+`BJMPC-Toolbox-<version>-Setup.exe` après vérification de la provenance et de la signature.
+Consultez le statut de chaque publication. La version 3.3.2 est signalée comme non signée.
+Ne modifiez pas les magasins de certificats pour rendre un fichier non signé acceptable.
 
 **Sans installation :**
 
@@ -216,7 +224,7 @@ BJMPC Toolbox est distribuée sous la licence [PolyForm Noncommercial 1.0.0](LIC
 
 ### Retours
 
-Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.3.2) et, si possible, le journal de `C:\BJMPC-Logs\`.
+Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.3.3) et, si possible, le journal de `C:\BJMPC-Logs\`.
 
 ---
 
@@ -236,13 +244,17 @@ It is written in Windows PowerShell 5.1 (WPF UI) and needs no installation: laun
 - **Outdated tweaks removed**: Nagle, MMCSS priorities, disabling SysMain, "useless" services, Win32PrioritySeparation, memory compression, disabling HVCI… They bring nothing measurable on today's Windows 11, or remove a protection.
 - **Drivers reviewed in depth**: between two driver families for the same chip, the date decides (as Windows does), no longer the version number alone; a real rollback after an update.
 
+### 3.3.3 test build
+
+Use a disposable Windows VM only. Pester tests change system settings. In-app installation and NVMe switching are suspended. AI repairs require approval. Mirror trash is retained without automatic expiry. Check the deployed backup task separately before any use.
+
 ### What's new in version 3.3.2
 
 - **AI assistant**: third "very light" model, **LFM3 1.7B** by Liquid AI (~1.1 GB), recommended automatically on PCs with under 8 GB of RAM or no usable GPU. LFM Open License 1.0 (free commercial use under $10M annual revenue).
 
 ### What's new in version 3.3
 
-- **Local AI assistant** (new section): describe the problem; the assistant runs the Toolbox diagnostics, explains and proposes repairs. It can **only** call Toolbox actions (no free-form commands), asks before any change (optional: safe repairs run automatically) and creates a restore point first. llama.cpp engine + Qwen3.5 4B (~2.8 GB) or 9B (~5.7 GB), downloaded on request with SHA-256 check; then fully offline. Uses Ollama if already installed. Nothing keeps running once the Toolbox is closed.
+- **Local AI assistant** (new section): describe the problem; the assistant runs the Toolbox diagnostics, explains and proposes repairs. It can **only** call Toolbox actions (no free-form commands), asks before any change. Some tools use the Internet. llama.cpp engine + Qwen3.5 4B (~2.8 GB) or 9B (~5.7 GB), downloaded on request with SHA-256 check; then fully offline. Uses Ollama if already installed. Nothing keeps running once the Toolbox is closed.
 
 ### What's new in version 3.2.2
 

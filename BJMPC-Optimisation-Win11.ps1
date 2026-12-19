@@ -105,34 +105,58 @@ function Test-IsLaptop {
 
 # ---------------------------------------------------------------- Sauvegarde de l'état d'origine
 function Save-Orig {
-    $arr = @($Script:Orig.Values | ForEach-Object { $_ })
-    $json = ConvertTo-Json -InputObject $arr -Depth 5
-    Set-Content -Path $Script:StateFile -Value $json -Encoding UTF8
+    if (-not $Script:OrigReady) { throw 'Journal non chargé. Écriture refusée.' }
+    $tmp = $Script:StateFile + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    $lock = $null
+    try {
+        $lock = [IO.File]::Open(($Script:StateFile + '.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
+        $exists = Test-Path -LiteralPath $Script:StateFile -ErrorAction Stop
+        if ($exists -ne ($null -ne $Script:OrigSource)) { throw 'Journal déplacé ou créé par une autre session.' }
+        if ($exists -and [IO.File]::ReadAllText($Script:StateFile) -cne $Script:OrigSource) { throw 'Journal modifié par une autre session.' }
+        $items = @($Script:Orig.Values | ForEach-Object { $_ })
+        $json = ConvertTo-Json -InputObject $items -Depth 8 -ErrorAction Stop
+        [IO.File]::WriteAllText($tmp, $json, (New-Object Text.UTF8Encoding($true)))
+        $read = [IO.File]::ReadAllText($tmp)
+        if ($read -cne $json) { throw 'Écriture incomplète.' }
+        $check = @(ConvertFrom-Json -InputObject $read -ErrorAction Stop | ForEach-Object { $_ })
+        if ($check.Count -ne $items.Count) { throw 'Nombre de réglages incohérent.' }
+        if ($exists) { [IO.File]::Replace($tmp, $Script:StateFile, ($Script:StateFile + '.bak')) }
+        else { [IO.File]::Move($tmp, $Script:StateFile) }
+        $Script:OrigSource = $read
+    } catch { $Script:OrigReady = $false; throw }
+    finally {
+        if ($lock) { $lock.Dispose() }
+        if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
+    }
 }
 
 function Import-Orig {
+    $Script:OrigReady = $false
     $Script:Orig = [ordered]@{}
-    if (Test-Path $Script:StateFile) {
-        try {
-            $raw = Get-Content $Script:StateFile -Raw -Encoding UTF8 | ConvertFrom-Json
-            foreach ($r in @($raw)) {
-                if ($r -and $r.Key) {
-                    $h = @{}
-                    foreach ($p in $r.PSObject.Properties) { $h[$p.Name] = $p.Value }
-                    $Script:Orig[[string]$r.Key] = $h
-                }
-            }
-        } catch { Write-Log "Lecture de l'état d'origine impossible : $($_.Exception.Message)" 'WARN' }
+    $Script:OrigSource = $null
+    if (Test-Path -LiteralPath $Script:StateFile -ErrorAction Stop) {
+        $text = [IO.File]::ReadAllText($Script:StateFile)
+        if (-not $text.Trim().StartsWith('[')) { throw 'Journal vide ou invalide. Vérifiez le fichier .bak.' }
+        $records = ConvertFrom-Json -InputObject $text -ErrorAction Stop
+        foreach ($r in $records) {
+            if (-not $r.Key -or -not $r.Type -or $Script:Orig.Contains([string]$r.Key)) { throw 'Entrée de journal invalide ou dupliquée.' }
+            $h = @{}
+            foreach ($p in $r.PSObject.Properties) { $h[$p.Name] = $p.Value }
+            $Script:Orig[[string]$r.Key] = $h
+        }
+        $Script:OrigSource = $text
     }
+    $Script:OrigReady = $true
 }
 
 function Add-Orig {
     # N'enregistre que la PREMIÈRE valeur vue : on revient toujours à l'état réellement d'origine.
     param([string]$Key, [hashtable]$Rec)
+    if (-not $Script:OrigReady) { throw 'Journal non disponible.' }
     if (-not $Script:Orig.Contains($Key)) {
         $Rec.Key = $Key
         $Script:Orig[$Key] = $Rec
-        Save-Orig
+        try { Save-Orig } catch { $Script:Orig.Remove($Key); throw }
     }
 }
 
@@ -169,10 +193,22 @@ function Restore-Reg {
             'DWord'       { $val = [int]$val }
             'QWord'       { $val = [long]$val }
         }
-        New-ItemProperty -Path $r.Path -Name $r.Name -Value $val -PropertyType $r.Kind -Force | Out-Null
+        New-ItemProperty -Path $r.Path -Name $r.Name -Value $val -PropertyType $r.Kind -Force -ErrorAction Stop | Out-Null
     } else {
-        Remove-ItemProperty -Path $r.Path -Name $r.Name -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $r.Path -ErrorAction Stop) {
+            $item = Get-Item -LiteralPath $r.Path -ErrorAction Stop
+            if ($item.GetValueNames() -contains $r.Name) { Remove-ItemProperty -LiteralPath $r.Path -Name $r.Name -ErrorAction Stop }
+        }
     }
+    if (Test-Path -LiteralPath $r.Path -ErrorAction Stop) {
+        $item = Get-Item -LiteralPath $r.Path -ErrorAction Stop
+        $present = $item.GetValueNames() -contains $r.Name
+        if ($present -ne [bool]$r.Existed) { throw 'Présence de la valeur incorrecte.' }
+        if ($present) {
+            $actual = $item.GetValue($r.Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+            if ($item.GetValueKind($r.Name).ToString() -ne $r.Kind -or (ConvertTo-Json -InputObject $actual -Compress) -cne (ConvertTo-Json -InputObject $val -Compress)) { throw 'Relecture du registre non conforme.' }
+        }
+    } elseif ($r.Existed) { throw 'Clé non restaurée.' }
 }
 
 function Get-SvcMode {
@@ -352,7 +388,7 @@ function Show-State {
     $gm = Get-RegValue 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled'
     Row "Mode Jeu" $(if ($gm -eq 0) { 'désactivé' } else { 'actif' }) ($gm -ne 0)
     $dvr = Get-RegValue 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled'
-    Row "Capture en arrière-plan (Game DVR)" $(if ($dvr -eq 0) { 'désactivée' } else { 'active' }) ($dvr -eq 0)
+    Row "Préférence Game DVR" $(if ($null -eq $dvr) { 'non déterminée' } elseif ($dvr -eq 0) { 'désactivée' } else { 'activée' }) $true
     $plan = (& powercfg.exe /getactivescheme | Out-String).Trim()
     Row "Plan d'alimentation actif" ($plan -replace '^.*\(|\)\s*$', '') $true
     $svc = Get-Service -Name 'DiagTrack' -ErrorAction SilentlyContinue
@@ -385,24 +421,21 @@ function Show-State {
 }
 
 function New-RestorePoint {
-    # $Script:RestorePointOk = $true seulement si un point de moins de 10 minutes existe vraiment après l'appel : Windows peut refuser sans
-    # erreur (un point par 24 h par défaut, protection du système coupée). La limite de fréquence est remise ensuite.
-    Write-Log "Création d'un point de restauration..."
-    $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+    # Respecter les réglages Windows. Un point ancien ou étranger ne vaut pas confirmation.
     $Script:RestorePointOk = $false
-    $old = Get-RegValue $k 'SystemRestorePointCreationFrequency'
+    $label = 'BJMPC Optimisation ' + [guid]::NewGuid().ToString('N')
     try {
-        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-        Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value 0 -Type DWord -ErrorAction SilentlyContinue
-        Checkpoint-Computer -Description "BJMPC Optimisation $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue
-        $last = Get-ComputerRestorePoint -ErrorAction Stop | Sort-Object CreationTime -Descending | Select-Object -First 1
-        if ($last -and ((Get-Date) - [Management.ManagementDateTimeConverter]::ToDateTime($last.CreationTime)).TotalMinutes -le 10) { Write-Log "Point de restauration créé" 'OK'; $Script:RestorePointOk = $true; return }
-        Write-Log "Windows n'a pas créé de point de restauration (aucun point récent trouvé)." 'WARN'
+        $previous = @(Get-ComputerRestorePoint -ErrorAction Stop | ForEach-Object { [long]$_.SequenceNumber })
+        Checkpoint-Computer -Description $label -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue
+        $created = @(Get-ComputerRestorePoint -ErrorAction Stop | Where-Object {
+            $_.Description -ceq $label -and [long]$_.SequenceNumber -gt 0 -and $previous -notcontains [long]$_.SequenceNumber
+        })
+        if ($created.Count -ne 1) { throw 'Aucun nouveau point confirmé. Vérifiez la protection système et le délai Windows.' }
+        Write-Log ("Point de restauration confirmé : " + $created[0].SequenceNumber) 'OK'
+        $Script:RestorePointOk = $true
     } catch {
-        Write-Log "Point de restauration impossible : $($_.Exception.Message)" 'WARN'
-    } finally {
-        if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue }
-        else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord -ErrorAction SilentlyContinue }
+        Write-Log ("Point non confirmé : " + $_.Exception.Message) 'ERROR'
+        return
     }
 }
 
@@ -453,12 +486,9 @@ function Optimize-Gaming {
         } else { Write-Log "HAGS laissée telle quelle (réglage dédié : Optimisation et confidentialité > Jeux et alimentation)" }
     } else { Write-Log "Aucun GPU dédié détecté : HAGS ignorée" 'WARN' }
 
-    # Mode Jeu, désactivation de la capture en arrière-plan
+    # Préserver les préférences de capture et le bouton Xbox.
     Set-Reg 'HKCU:\Software\Microsoft\GameBar' 'AllowAutoGameMode' 1
     Set-Reg 'HKCU:\Software\Microsoft\GameBar' 'AutoGameModeEnabled' 1
-    Set-Reg 'HKCU:\Software\Microsoft\GameBar' 'UseNexusForGameBarEnabled' 0
-    Set-Reg 'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' 0
-    Set-Reg 'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' 'AppCaptureEnabled' 0
 
     # Optimisations des jeux fenêtrés (flip model) + fréquence variable (VRR) de Windows
     Set-GlobalDxSettings @{ SwapEffectUpgradeEnable = '1'; VRROptimizeEnable = '1' }
@@ -972,7 +1002,11 @@ function Get-NvmeState {
     foreach ($id in $Script:NvmeOverrideIds) { if ($null -ne (Get-RegValue $Script:NvmeOverrideKey $id)) { $s.Overrides += $id } }
     $fk = @(Get-NvmeFeatureKeys)
     $s.FeatureSet = ($fk.Count -gt 0 -and @($fk | Where-Object { (Get-RegValue $_ 'EnabledState') -eq 2 }).Count -eq $fk.Count)
-    try { $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop; $s.BitLocker = ([string]$bl.ProtectionStatus -eq 'On') } catch {}
+    $s.BitLocker = $null
+    try {
+        $bl = Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop
+        if ([string]$bl.ProtectionStatus -in @('On','Off')) { $s.BitLocker = ([string]$bl.ProtectionStatus -eq 'On') }
+    } catch { Write-Log 'État BitLocker inconnu.' 'WARN' }
     $vendor = @($s.Controllers | Where-Object { $_.Service -and $_.Service -ne 'stornvme' -and $_.Service -ne 'nvmedisk' })
     if ($s.Build -lt 26100) { $s.Reason = 'Windows 11 24H2 ou plus récent requis.' }
     elseif (-not $s.HasDriver) { $s.Reason = 'Le pilote nvmedisk.sys n''existe pas sur cette version de Windows.' }
@@ -997,64 +1031,15 @@ function Show-NvmeState {
     Write-Log ("Activation posée : stratégies {0} · magasin de démarrage {1}" -f $(if ($s.Overrides.Count) { 'oui' } else { 'non' }), $(if ($s.FeatureSet) { 'oui' } else { 'non' }))
     foreach ($c in $s.Controllers) { Write-Log ("Contrôleur : {0} (pilote {1})" -f $c.Name, $c.Service) }
     if (-not $s.Eligible) { Write-Log $s.Reason 'WARN' }
-    if (($s.Overrides.Count -or $s.FeatureSet) -and -not $s.NativeRunning) { Write-Log 'Activation posée mais pile native inactive : redémarrez. Si rien ne change après redémarrage, Windows a bloqué la bascule sur cette version : revenez au pilote standard.' 'WARN' }
+    Write-Log 'Diagnostic uniquement. Bascule NVMe suspendue.'
 }
 
 function Enable-NativeNvme {
-    # Expérimental, non pris en charge par Microsoft sur Windows 11. Garde-fous : éligibilité stricte, point de restauration
-    # obligatoire et vérifié, BitLocker suspendu pour deux redémarrages, valeurs d'origine mémorisées, retour automatique
-    # de Windows à la dernière configuration bonne connue si le démarrage échoue.
-    $s = Get-NvmeState
-    if (-not $s.Eligible) { Write-Log ("Bascule refusée : " + $s.Reason) 'WARN'; return }
-    if ($s.NativeRunning -and $s.ScsiNvmeDisks -eq 0) { Write-Log 'La pile NVMe native est déjà active (nvmedisk.sys), plus aucun disque NVMe sur disk.sys.' 'OK'; return }
-    if (-not (Initialize-FeatureStoreApi)) { Write-Log 'Bascule annulée : magasin de fonctionnalités inaccessible.' 'WARN'; return }
-    New-RestorePoint
-    if (-not $Script:RestorePointOk) { Write-Log 'Bascule annulée : aucun point de restauration n''a pu être créé.' 'WARN'; return }
-    if ($s.BitLocker) {
-        try { Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 2 -ErrorAction Stop | Out-Null; Write-Log 'BitLocker suspendu pour 2 redémarrages (reprise automatique ensuite).' 'OK' }
-        catch { Write-Log ("Bascule annulée : BitLocker n'a pas pu être suspendu (" + $_.Exception.Message + '). Sans cela, Windows pourrait demander la clé de récupération.') 'WARN'; return }
-    }
-    # Méthode 1 : stratégies d'origine
-    foreach ($id in $Script:NvmeOverrideIds) { Set-Reg $Script:NvmeOverrideKey $id 1 'DWord' }
-    # Méthode 2 : magasin de démarrage (une clé par identifiant, créée seulement si absente, sinon valeurs mémorisées)
-    foreach ($k in @(Get-NvmeFeatureKeys)) {
-        if (-not (Test-Path -LiteralPath $k)) { Add-Orig "regkey|$k" @{ Type = 'regkey'; Path = $k } }
-        foreach ($v in 'EnabledState', 'EnabledStateOptions', 'Variant', 'VariantPayload', 'VariantPayloadKind') {
-            Set-Reg $k $v $(if ($v -eq 'EnabledState') { 2 } else { 0 }) 'DWord'
-        }
-    }
-    $r = [BJ.FeatureStore]::MarkBootPending()
-    if ($r -eq 0) { Write-Log 'Démarrage suivant marqué « à valider » : en cas d''échec, Windows revient seul à la configuration précédente.' 'OK' }
-    else { Write-Log ("Marquage du démarrage à valider refusé (code 0x{0:X8}) : la bascule s'appliquera quand même au redémarrage." -f $r) 'WARN' }
-    $Script:RebootNeeded = $true
-    Write-Log 'Activation posée. Redémarrez, puis « Vérifier » : la pile native doit être ACTIVE et plus aucun disque NVMe sur disk.sys. Dans le Gestionnaire de périphériques, le SSD passe sous « Disques de stockage » avec nvmedisk.sys.' 'OK'
+    throw 'Bascule NVMe suspendue. Seul le diagnostic dédié est disponible.'
 }
 
 function Disable-NativeNvme {
-    # Retire uniquement ce que la Toolbox a posé (jamais la clé Overrides entière, qui contient d'autres réglages de Windows).
-    $s = Get-NvmeState
-    $keys = @(Get-NvmeFeatureKeys)
-    if ($s.Overrides.Count -eq 0 -and -not @($keys | Where-Object { Test-Path -LiteralPath $_ }).Count) { Write-Log 'Aucune activation du pilote natif n''est posée : rien à retirer.' 'OK'; return }
-    if ($s.BitLocker) { try { Suspend-BitLocker -MountPoint $env:SystemDrive -RebootCount 2 -ErrorAction Stop | Out-Null; Write-Log 'BitLocker suspendu pour 2 redémarrages.' 'OK' } catch { Write-Log "BitLocker : $($_.Exception.Message)" 'WARN' } }
-    foreach ($id in $Script:NvmeOverrideIds) {
-        $k = "reg|$($Script:NvmeOverrideKey)|$id"
-        if ($Script:Orig.Contains($k)) { Restore-Record $Script:Orig[$k]; $Script:Orig.Remove($k) }
-        else { Remove-ItemProperty -Path $Script:NvmeOverrideKey -Name $id -ErrorAction SilentlyContinue }
-    }
-    foreach ($fk in $keys) {
-        foreach ($v in 'EnabledState', 'EnabledStateOptions', 'Variant', 'VariantPayload', 'VariantPayloadKind') {
-            $k = "reg|$fk|$v"
-            if ($Script:Orig.Contains($k)) { Restore-Record $Script:Orig[$k]; $Script:Orig.Remove($k) }
-        }
-        $kk = "regkey|$fk"
-        if ($Script:Orig.Contains($kk)) { Restore-Record $Script:Orig[$kk]; $Script:Orig.Remove($kk) }
-        elseif ((Get-RegValue $fk 'EnabledState') -eq 2) { Remove-Item -LiteralPath $fk -Recurse -Force -ErrorAction SilentlyContinue }
-        Write-Log "Magasin de démarrage : $(Split-Path $fk -Leaf) retiré" 'OK'
-    }
-    Save-Orig
-    try { [void][BJ.FeatureStore]::MarkBootPending() } catch {}
-    $Script:RebootNeeded = $true
-    Write-Log 'Retour à la pile standard (stornvme + disk.sys) au prochain redémarrage.' 'OK'
+    throw 'Bascule NVMe suspendue. Seul le diagnostic dédié est disponible.'
 }
 
 # Retiré en 2.0 : désactivation de services ("niveau sûr" et "niveau avancé"). Sur Windows 11 la plupart ne
@@ -1435,9 +1420,10 @@ function Set-DisplayScaling {
 function Restore-Record {
     param($r)
     try {
+        $ErrorActionPreference = 'Stop'
         switch ($r.Type) {
             'reg'   { Restore-Reg $r }
-            'svc'   { & sc.exe config $r.Name start= $r.Mode | Out-Null }
+            'svc'   { & sc.exe config $r.Name start= $r.Mode | Out-Null; if ($LASTEXITCODE -ne 0) { throw "Code $LASTEXITCODE" } }
             'task'  { if ($r.WasEnabled) { Enable-ScheduledTask -TaskPath $r.TaskPath -TaskName $r.TaskName -ErrorAction Stop | Out-Null } }
             'adv'   { Set-NetAdapterAdvancedProperty -Name $r.Adapter -RegistryKeyword $r.Keyword -RegistryValue $r.Value -NoRestart -ErrorAction Stop }
             'nicpm' { Set-NetAdapterPowerManagement -Name $r.Adapter -AllowComputerToTurnOffDevice $r.Value -ErrorAction Stop }
@@ -1453,21 +1439,23 @@ function Restore-Record {
                 if ($LASTEXITCODE -ne 0) { & powercfg.exe /setactive SCHEME_BALANCED | Out-Null }
                 if ([string]$r.NewGuid) { & powercfg.exe /delete ([string]$r.NewGuid) 2>$null | Out-Null }
             }
-            'fsutil' { & fsutil.exe behavior set $r.Name ([int]$r.Value) | Out-Null }
+            'fsutil' { & fsutil.exe behavior set $r.Name ([int]$r.Value) | Out-Null; if ($LASTEXITCODE -ne 0) { throw "Code $LASTEXITCODE" } }
             'hib'    { if ($r.Enabled) { & powercfg.exe /h on | Out-Null } }
             'mma'    { if ($r.Enabled) { Enable-MMAgent -MemoryCompression -ErrorAction Stop } }
             'dpi'    { Restore-DpiRecord $r }
             'regkey' { if (Test-Path -LiteralPath $r.Path) { Remove-Item -LiteralPath $r.Path -Recurse -Force -ErrorAction Stop } }
             'fwgroup' { Get-NetFirewallRule -Group $r.Group -ErrorAction SilentlyContinue | Remove-NetFirewallRule -ErrorAction SilentlyContinue }
             'pwr'    { & powercfg.exe /setacvalueindex ([string]$r.Scheme) ([string]$r.Sub) ([string]$r.Setting) ([int]$r.Ac) | Out-Null; if ((Get-ActivePlanGuid) -eq [string]$r.Scheme) { & powercfg.exe /setactive ([string]$r.Scheme) | Out-Null } }
-            'fsutilrefs' { & fsutil.exe behavior set DisableDeleteNotify ReFS ([int]$r.Value) | Out-Null }
+            'fsutilrefs' { & fsutil.exe behavior set DisableDeleteNotify ReFS ([int]$r.Value) | Out-Null; if ($LASTEXITCODE -ne 0) { throw "Code $LASTEXITCODE" } }
             'taskon' { Disable-ScheduledTask -TaskPath $r.TaskPath -TaskName $r.TaskName -ErrorAction Stop | Out-Null }
             'feature' { Enable-WindowsOptionalFeature -Online -FeatureName $r.Name -NoRestart -ErrorAction Stop | Out-Null }
             'cap'    { Add-WindowsCapability -Online -Name $r.Name -ErrorAction Stop | Out-Null }
+            default { throw 'Type de restauration inconnu.' }
         }
         Write-Log "Restauré : $($r.Key)" 'OK'
     } catch {
         Write-Log "Restauration partielle de $($r.Key) : $($_.Exception.Message)" 'WARN'
+        throw
     }
 }
 
@@ -1477,12 +1465,17 @@ function Restore-All {
     if (-not (Confirm-Action "Annuler TOUTES ces modifications et revenir à l'état d'origine ?")) { return }
     $recs = @($Script:Orig.Values)
     [array]::Reverse($recs)
-    foreach ($r in $recs) { Restore-Record $r }
-    $arch = $Script:StateFile -replace '\.json$', ("_restaure_{0}.json" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
-    if (Test-Path $Script:StateFile) { Move-Item -Path $Script:StateFile -Destination $arch -Force }
-    $Script:Orig = [ordered]@{}
+    $arch = $Script:StateFile + '.' + [guid]::NewGuid().ToString('N') + '.json'
+    Copy-Item -LiteralPath $Script:StateFile -Destination $arch -ErrorAction Stop
+    $failures = 0
+    foreach ($r in $recs) {
+        try { Restore-Record $r } catch { $failures++; continue }
+        $Script:Orig.Remove($r.Key)
+        Save-Orig
+    }
     $Script:RebootNeeded = $true
-    Write-Log "Retour à l'état d'origine terminé. Redémarrage conseillé. Archive : $arch" 'OK'
+    if ($failures) { Write-Log ("Éléments à réessayer : " + $failures) 'ERROR' }
+    else { Write-Log ("Restauration terminée. Archive : " + $arch) 'OK' }
 }
 
 function Invoke-FullProfile {
@@ -1491,6 +1484,7 @@ function Invoke-FullProfile {
     # l'usage : ils restent des choix à faire dans leurs pages.
     Write-Log "=== RÉGLAGES RECOMMANDÉS (aucun choix risqué) ==="
     New-RestorePoint
+    if (-not $Script:RestorePointOk) { throw 'Opération annulée avant modification.' }
     $Script:AssumeDefaults = $true
     try {
         Optimize-Gaming
@@ -1539,7 +1533,7 @@ function Show-Menu {
     Write-Host "   13) État des optimisations"
     Write-Host ""
     Write-Host "   GAMING" -ForegroundColor Magenta
-    Write-Host "    3) Profil Gaming (HAGS, Mode Jeu, DVR off, VRR, souris)"
+    Write-Host "    3) Profil Gaming (HAGS, Mode Jeu, capture préservée, VRR, souris)"
     Write-Host "    H) HAGS seule : activer / désactiver la planification GPU matérielle"
     Write-Host "    4) Plan d'alimentation Performance pour PC fixe de jeu (CPU, PCIe/NVMe, USB, Wi-Fi)"
     Write-Host ""

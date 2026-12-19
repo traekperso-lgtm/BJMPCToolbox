@@ -534,7 +534,10 @@ function Invoke-EventFix {
     $fixes = @($Script:EvtFixes.Keys | Where-Object { $k = [string]$_; @($todo | Where-Object { [string]$_.F -eq $k }).Count -gt 0 })
     if ($Live) { Write-Log '=== Réparation automatique (surveillance en direct) ===' } else { Write-Log ("=== Réparation de {0} constat(s) : {1} action(s) ===" -f $todo.Count, $fixes.Count) }
     $heavy = @($fixes | Where-Object { -not $Script:EvtFixes[$_].Safe })
-    if ($heavy.Count -gt 0 -and (Get-Command New-RestorePoint -ErrorAction SilentlyContinue)) { New-RestorePoint }
+    if ($heavy.Count -gt 0) {
+        New-RestorePoint
+        if (-not $Script:RestorePointOk) { Set-EventResult @{ Ok = @(); Bad = @($fixes); Reboot = $false }; return }
+    }
     $ok = @(); $bad = @(); $doneFix = @(); $svcRefused = @()
     foreach ($f in $fixes) {
         $label = [string]$Script:EvtFixes[$f].Label

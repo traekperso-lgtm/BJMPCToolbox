@@ -1,8 +1,11 @@
 ﻿# Tests automatiques de BJMPC Toolbox (Pester 5, Windows PowerShell 5.1).
 # Chaque scénario s'exécute dans un espace PowerShell neuf, avec le code du moteur tel que la Toolbox le charge.
-# Aucun test ne modifie le système : seuls des fichiers d'essai sont créés dans le dossier temporaire, puis effacés.
+# Tests d’intégration sur Windows jetable uniquement. Des actions réelles ciblent notamment le pare-feu et les imprimantes.
 
 BeforeAll {
+    if ($env:BJMPC_DISPOSABLE_TEST -ne '1') {
+        throw 'Tests système réservés à une VM jetable. Définir BJMPC_DISPOSABLE_TEST=1 uniquement dans cet environnement.'
+    }
     $Root = Split-Path -Parent $PSScriptRoot
     $tb = [IO.File]::ReadAllText((Join-Path $Root 'BJMPC-Toolbox.ps1'))
     $m = [regex]::Match($tb, '(?s)function Get-EngineCode \{.*?\r?\n\}\r?\n')
@@ -243,6 +246,7 @@ Describe 'Pare-feu : télémétrie' {
         $r = Invoke-Engine 'opt' @'
 $Script:LogFile = Join-Path $env:TEMP 'bjmpc-test-fw.log'
 $Script:StateFile = Join-Path $env:TEMP ('bjmpc-test-orig-' + [guid]::NewGuid().ToString('N') + '.json')
+Import-Orig
 Get-TelemetryFirewallReport
 $before = $Sync.Result
 Block-TelemetryFirewall
@@ -317,6 +321,7 @@ Describe 'Pare-feu : jeux et programmes inconnus' {
         $r = Invoke-Engine 'opt' @'
 $Script:LogFile = Join-Path $env:TEMP 'bjmpc-test-fw2.log'
 $Script:StateFile = Join-Path $env:TEMP ('bjmpc-test-orig-' + [guid]::NewGuid().ToString('N') + '.json')
+Import-Orig
 $g = Join-Path $env:LOCALAPPDATA 'Programs\BJTestGame\Binaries\Win64'
 $ac = Join-Path $env:LOCALAPPDATA 'Programs\BJTestGame\EasyAntiCheat'
 New-Item -ItemType Directory -Path $g, $ac -Force | Out-Null
@@ -404,6 +409,7 @@ Describe 'NVIDIA : services et journal' {
         $r = Invoke-Engine 'opt' @'
 $Script:LogFile = Join-Path $env:TEMP 'bjmpc-test-nv.log'
 $Script:StateFile = Join-Path $env:TEMP ('bjmpc-test-orig-' + [guid]::NewGuid().ToString('N') + '.json')
+Import-Orig
 Get-NvidiaState -Seconds 1
 $st = $Sync.Result
 Set-NvidiaLogFix

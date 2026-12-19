@@ -1606,12 +1606,12 @@ function Restore-DnsOrigin {
     # Remet les serveurs DNS d'origine et retire le chiffrement ajouté par la Toolbox (seulement ces deux choses).
     $n = 0
     foreach ($k in @($Script:Orig.Keys | Where-Object { $_ -like 'dns|*' -or $_ -like ('regkey|' + $Script:DohIfRoot + '*') })) {
-        try { Restore-Record $Script:Orig[$k]; $n++ } catch { Write-Log "Retour $k : $($_.Exception.Message)" 'WARN' }
-        $Script:Orig.Remove($k)
+        try { Restore-Record $Script:Orig[$k] } catch { Write-Log "Retour $k : $($_.Exception.Message)" 'ERROR'; continue }
+        $Script:Orig.Remove($k); $n++
     }
     Save-Orig
     Invoke-Native 'ipconfig.exe' '/flushdns'
-    if ($n) { Write-Log "DNS d'origine rétabli ($n élément(s))." 'OK' } else { Write-Log "Aucune modification du DNS à annuler." 'OK' }
+    if ($n) { Write-Log "DNS d'origine rétabli ($n élément(s))." 'INFO' } else { Write-Log "Aucune modification du DNS à annuler." 'INFO' }
 }
 
 function Select-DnsPreset {

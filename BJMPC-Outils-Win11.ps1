@@ -410,7 +410,11 @@ function Remove-DriverPackages {
     $ok = @(); $ko = @()
     $dest = Join-Path $Script:LogDir ("Pilotes\Suppression_{0}_{1}" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmmss'))
     $boot = @{}
-    try { foreach ($d in @(Get-WindowsDriver -Online -All -ErrorAction Stop)) { if ($d.BootCritical) { $boot[([string]$d.Driver).ToLower()] = 1 } } } catch {}
+    try { foreach ($d in @(Get-WindowsDriver -Online -All -ErrorAction Stop)) { if ($d.BootCritical) { $boot[([string]$d.Driver).ToLower()] = 1 } } } catch {
+        Write-Log 'Impossible de vérifier les pilotes de démarrage. Aucun retrait.' 'ERROR'
+        Set-SyncResult @{ Ok = @(); Bad = @($Infs); Backup = '' }
+        return
+    }
     try { New-Item -ItemType Directory -Path $dest -Force -ErrorAction Stop | Out-Null }
     catch { Write-Log ("Dossier de sauvegarde impossible : " + $_.Exception.Message) 'ERROR'; Set-SyncResult @{ Ok = @(); Bad = @($Infs); Backup = '' }; return }
     foreach ($n in $Infs) {
@@ -546,23 +550,21 @@ function Get-InfDeviceMatches {
 $Script:DrvTmp = Join-Path (Join-Path $env:SystemDrive 'BJMPC-Logs') 'Travail\pilotes'
 
 function New-DriverRestorePoint {
-    # Rend $true seulement si un point de restauration de moins de 10 minutes existe réellement après l'appel :
-    # Windows peut refuser sans erreur (un seul point par 24 h par défaut, protection du système désactivée).
-    # La limite de fréquence d'origine est remise ensuite.
-    $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
-    $old = Get-RegVal $k 'SystemRestorePointCreationFrequency'
+    # Respecter les réglages Windows. Un point ancien ou étranger ne vaut pas confirmation.
+    # Renvoie un booléen.
+    $label = 'BJMPC Outils ' + [guid]::NewGuid().ToString('N')
     try {
-        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-        Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value 0 -Type DWord -ErrorAction SilentlyContinue
-        Checkpoint-Computer -Description ("BJMPC Pilotes " + (Get-Date -Format 'yyyy-MM-dd HH:mm')) -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue
-        $last = Get-ComputerRestorePoint -ErrorAction Stop | Sort-Object CreationTime -Descending | Select-Object -First 1
-        if ($last -and ((Get-Date) - [Management.ManagementDateTimeConverter]::ToDateTime($last.CreationTime)).TotalMinutes -le 10) { Write-Log 'Point de restauration créé.' 'OK'; return $true }
-        Write-Log 'Windows n''a pas créé de point de restauration (aucun point récent trouvé après la demande).' 'WARN'
+        $previous = @(Get-ComputerRestorePoint -ErrorAction Stop | ForEach-Object { [long]$_.SequenceNumber })
+        Checkpoint-Computer -Description $label -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue
+        $created = @(Get-ComputerRestorePoint -ErrorAction Stop | Where-Object {
+            $_.Description -ceq $label -and [long]$_.SequenceNumber -gt 0 -and $previous -notcontains [long]$_.SequenceNumber
+        })
+        if ($created.Count -ne 1) { throw 'Aucun nouveau point confirmé. Vérifiez la protection système et le délai Windows.' }
+        Write-Log ("Point de restauration confirmé : " + $created[0].SequenceNumber) 'OK'
+        return $true
+    } catch {
+        Write-Log ("Point non confirmé : " + $_.Exception.Message) 'ERROR'
         return $false
-    } catch { Write-Log ("Point de restauration non créé (protection du système désactivée ?) : " + $_.Exception.Message) 'WARN'; return $false }
-    finally {
-        if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue }
-        else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord -ErrorAction SilentlyContinue }
     }
 }
 
@@ -1132,7 +1134,7 @@ function Get-DriverAnalysis {
 
 function Install-DriverSelection {
     # Installe les pilotes Windows Update choisis, après point de restauration et sauvegarde des pilotes en place.
-    # Puis vérifie chaque appareil et retire l'ancienne version du magasin si elle ne sert plus (sauvegarde gardée).
+    # Conserve les anciens paquets pour permettre un contrôle après redémarrage.
     param([string[]]$Ids)
     $ids = @($Ids | Where-Object { $_ -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$' } | ForEach-Object { $_.ToLower() } | Sort-Object -Unique)
     if ($ids.Count -eq 0) { Write-Log 'Aucun pilote valide à installer.' 'WARN'; Set-SyncResult @{ Ok = @(); Bad = @(); Reboot = $false }; return }
@@ -1161,58 +1163,60 @@ function Install-DriverSelection {
         }
         if ($coll.Count -eq 0) { Write-Log 'Rien à installer (pilotes plus proposés ou refusés par les règles).' 'WARN'; Set-SyncResult @{ Ok = @(); Bad = @($koT); Reboot = $false }; return }
         # 2. Point de restauration et sauvegarde des pilotes tiers en place
-        [void](New-DriverRestorePoint)
+        if (-not (New-DriverRestorePoint)) { throw 'Installation annulée avant modification.' }
         $folder = Join-Path (Join-Path $Script:LogDir 'Pilotes') ("MAJ_{0}_{1}" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmmss'))
         New-Item -ItemType Directory -Path $folder -Force -ErrorAction Stop | Out-Null
-        $saved = @{}
+        if (@($before | Where-Object { -not $_.Inbox -and $_.OldInf -and $_.OldInf -notmatch '^oem\d+\.inf$' }).Count) {
+            throw 'Pilote tiers non identifiable. Installation suspendue.'
+        }
         foreach ($inf in @($before | Where-Object { -not $_.Inbox -and $_.OldInf -match '^oem\d+\.inf$' } | ForEach-Object { $_.OldInf } | Sort-Object -Unique)) {
             $sub = Join-Path $folder ($inf -replace '\.inf$', '')
-            New-Item -ItemType Directory -Path $sub -Force | Out-Null
-            [void](Invoke-NativeLines 'pnputil.exe' ('/export-driver ' + $inf + ' "' + $sub + '"'))
-            if (Get-ChildItem -LiteralPath $sub -Filter *.inf -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1) { $saved[$inf] = $true; Write-Log "Pilote en place sauvegardé : $inf" 'OK' }
-            else { Write-Log "Sauvegarde de $inf impossible : il ne sera pas retiré après la mise à jour." 'WARN' }
+            New-Item -ItemType Directory -Path $sub -ErrorAction Stop | Out-Null
+            & pnputil.exe /export-driver $inf $sub | Out-Null
+            if ($LASTEXITCODE -ne 0 -or -not (Get-ChildItem -LiteralPath $sub -Filter *.inf -File -Recurse -ErrorAction Stop | Where-Object { $_.Length -gt 0 } | Select-Object -First 1)) {
+                throw "Export incomplet pour $inf. Lot suspendu."
+            }
+            Write-Log "Pilote en place sauvegardé : $inf" 'OK'
         }
         # 3. Téléchargement et installation par Windows Update (signature et classement vérifiés par Windows)
         $session = $wu.Session
         Write-Log ("Téléchargement de {0} pilote(s)…" -f $coll.Count)
         $dl = $session.CreateUpdateDownloader(); $dl.Updates = $coll
         $dr = $dl.Download()
-        if ($dr.ResultCode -ne 2 -and $dr.ResultCode -ne 3) { Write-Log ("Téléchargement incomplet (code {0})." -f $dr.ResultCode) 'WARN' }
+        if ($dr.ResultCode -ne 2) { throw ("Téléchargement incomplet (code {0})." -f $dr.ResultCode) }
         Write-Log 'Installation… (l''écran peut clignoter)'
         $inst = $session.CreateUpdateInstaller(); $inst.Updates = $coll
         $ir = $inst.Install()
         for ($i = 0; $i -lt $coll.Count; $i++) {
             $t = [string]$coll.Item($i).Title
-            $rc = [int]$ir.GetUpdateResult($i).ResultCode
-            if ($rc -eq 2 -or $rc -eq 3) { Write-Log "Installé : $t" 'OK'; $okT += $t } else { Write-Log ("Échec (code {0}) : {1}" -f $rc, $t) 'WARN'; $koT += $t }
+            $detail = $ir.GetUpdateResult($i)
+            $rc = [int]$detail.ResultCode
+            if ($rc -eq 2) { Write-Log "Installation signalée par Windows : $t" 'OK'; $okT += $t }
+            else {
+                $status = if ($rc -eq 3) { 'Installation avec erreurs' } else { 'Installation non confirmée' }
+                Write-Log ("{0} (code {1}, HRESULT {2}) : {3}" -f $status, $rc, $detail.HResult, $t) 'WARN'
+                $koT += $t
+            }
         }
         $reb = [bool]$ir.RebootRequired
         if ($reb) { $Script:RebootNeeded = $true; Write-Log 'Un redémarrage est nécessaire pour terminer.' 'WARN' }
         # 4. Vérification des appareils et note pour la restauration
         $after = @{}; foreach ($d in @(Get-AllDeviceDrivers)) { $after[$d.Id] = $d }
-        $inUse = @{}; foreach ($d in $after.Values) { if ($d.Inf) { $inUse[$d.Inf] = $true } }
-        $broken = @{}
         foreach ($b in $before) {
             $a = $after[$b.Device]
-            if (-not $a) { continue }
-            if ($a.Problem -ne 0 -and $a.Problem -ne 14) { $broken[$b.OldInf] = $true; Write-Log ("{0} : appareil en erreur après la mise à jour (code {1}). Revenir en arrière : Pilotes > Sauvegardes." -f $b.Name, $a.Problem) 'WARN' }
+            if (-not $a -or $null -eq $a.Problem -or $a.Problem -ne 0 -or -not $a.Inf) {
+                if ($a -and $a.Problem -eq 14) { $reb = $true; $Script:RebootNeeded = $true }
+                $okT = @($okT | Where-Object { $_ -ne $b.Title })
+                if ($koT -notcontains $b.Title) { $koT += $b.Title }
+                Write-Log ("Appareil à contrôler après installation : " + $b.Name) 'WARN'
+                continue
+            }
             if ($a.Inf -and $a.Inf -ne $b.OldInf) {
                 Write-Log ("{0} : {1} -> {2} ({3})" -f $b.Name, $(if ($b.OldInf) { $b.OldInf } else { 'aucun' }), $a.Inf, $a.Version) 'OK'
                 Save-DriverUpdateRecord -Folder $folder -Device $b.Name -OldInf $b.OldInf -NewInfs @($a.Inf)
             }
         }
-        # 5. Retrait des anciennes versions : sauvegardées, plus utilisées, appareils sans erreur, pas de redémarrage en attente
-        if ($reb) { Write-Log 'Anciennes versions : retirables après le redémarrage (Pilotes > Pilotes installés > anciennes versions).' }
-        else {
-            foreach ($inf in @($saved.Keys)) {
-                if ($inUse.ContainsKey($inf)) { Write-Log "$inf sert encore à un appareil : conservé."; continue }
-                if ($broken.ContainsKey($inf)) { Write-Log "$inf conservé : l'appareil n'est pas en ordre avec le nouveau pilote."; continue }
-                [void](Invoke-NativeLines 'pnputil.exe' ('/delete-driver ' + $inf))
-                $c = $LASTEXITCODE
-                if ($c -eq 0 -or $c -eq 3010) { Write-Log ("Ancienne version retirée du magasin : {0} (copie dans {1})" -f $inf, $folder) 'OK' }
-                else { Write-Log ("Ancienne version {0} gardée par Windows (code {1})." -f $inf, $c) 'WARN' }
-            }
-        }
+        Write-Log 'Anciens paquets conservés pour une éventuelle restauration.'
         if (@(Get-ChildItem -LiteralPath $folder -Recurse -File -ErrorAction SilentlyContinue).Count -eq 0) { Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue }
         Set-SyncResult @{ Ok = @($okT); Bad = @($koT); Reboot = $reb }
     } catch {
@@ -1511,12 +1515,14 @@ function Clear-PrintQueue {
     try {
         Stop-Service -Name Spooler -Force -ErrorAction Stop
         $spool = Join-Path $env:windir 'System32\spool\PRINTERS'
-        Get-ChildItem -Path $spool -File -Force -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+        Get-ChildItem -Path $spool -File -Force -ErrorAction Stop | Remove-Item -Force -ErrorAction Stop
         Start-Service -Name Spooler -ErrorAction Stop
-        Write-Log "File d'impression vidée, spouleur relancé" 'OK'
+        if ((Get-Service -Name Spooler -ErrorAction Stop).Status -ne 'Running') { throw 'Spouleur indisponible.' }
+        Write-Log "Fichiers traités et spouleur relancé. Vérifiez les travaux en attente." 'OK'
     } catch {
         Write-Log "Échec : $($_.Exception.Message)" 'ERROR'
         try { Start-Service -Name Spooler -ErrorAction SilentlyContinue } catch {}
+        throw
     }
 }
 
@@ -1550,48 +1556,9 @@ function Get-ToolboxUpdate {
 }
 
 function Install-ToolboxUpdate {
-    # Télécharge la dernière version, la vérifie, archive la version en place dans _Archive\, puis remplace les fichiers.
     param([string]$Root, [string]$Current)
-    $res = @{ Ok = @(); Bad = @(); Reboot = $false; Version = '' }
-    try {
-        if (-not $Root -or -not (Test-Path -LiteralPath (Join-Path $Root 'BJMPC-Toolbox.ps1'))) { throw "dossier de la Toolbox introuvable : $Root" }
-        $latest = Get-ToolboxRemoteVersion
-        if (-not ([version]$latest -gt [version]$Current)) { Write-Log ("Déjà à jour ({0})." -f $Current) 'OK'; Set-SyncResult $res; return }
-        Write-Log ("Téléchargement de la version {0}…" -f $latest)
-        $work = Join-Path $env:TEMP ('bjmpc_maj_' + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Path $work -Force | Out-Null
-        try {
-            $zip = Join-Path $work 'toolbox.zip'
-            Invoke-WebRequest -Uri ('https://github.com/{0}/archive/refs/heads/{1}.zip' -f $Script:UpdRepo, $Script:UpdBranch) -OutFile $zip -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
-            Add-Type -AssemblyName System.IO.Compression.FileSystem
-            [IO.Compression.ZipFile]::ExtractToDirectory($zip, (Join-Path $work 'x'))
-            $src = @(Get-ChildItem -LiteralPath (Join-Path $work 'x') -Directory | Select-Object -First 1)[0].FullName
-            # Contrôles : tous les fichiers présents, scripts sans erreur de syntaxe, bonne version
-            foreach ($f in $Script:UpdFiles) { if (-not (Test-Path -LiteralPath (Join-Path $src $f))) { throw "fichier manquant dans la version publiée : $f" } }
-            foreach ($f in @($Script:UpdFiles | Where-Object { $_ -like '*.ps1' })) {
-                $t = $null; $e = $null
-                [void][Management.Automation.Language.Parser]::ParseFile((Join-Path $src $f), [ref]$t, [ref]$e)
-                if ($e -and $e.Count -gt 0) { throw ("erreur de syntaxe dans {0} : {1}" -f $f, $e[0].Message) }
-            }
-            $v = [IO.File]::ReadAllText((Join-Path $src 'BJMPC-Toolbox.ps1'))
-            if ($v -notmatch ("\`$Script:AppVersion\s*=\s*'" + [regex]::Escape($latest) + "'")) { throw 'la version téléchargée ne correspond pas' }
-            # Archive de la version en place
-            $arch = Join-Path (Join-Path $Root '_Archive') ('v{0}_{1}' -f $Current, (Get-Date -Format 'yyyyMMdd_HHmmss'))
-            New-Item -ItemType Directory -Path $arch -Force -ErrorAction Stop | Out-Null
-            foreach ($f in $Script:UpdFiles) { $p = Join-Path $Root $f; if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination $arch -Force -ErrorAction Stop } }
-            Write-Log "Version $Current archivée : $arch" 'OK'
-            try { foreach ($f in $Script:UpdFiles) { Copy-Item -LiteralPath (Join-Path $src $f) -Destination (Join-Path $Root $f) -Force -ErrorAction Stop } }
-            catch {
-                # Copie interrompue (fichier verrouillé, disque plein) : on remet la version archivée pour ne pas mélanger deux versions.
-                foreach ($f in $Script:UpdFiles) { $a = Join-Path $arch $f; if (Test-Path -LiteralPath $a) { Copy-Item -LiteralPath $a -Destination (Join-Path $Root $f) -Force -ErrorAction SilentlyContinue } }
-                throw ("copie interrompue, version $Current remise en place : " + $_.Exception.Message)
-            }
-            if (Test-Path -LiteralPath (Join-Path $src 'README.md')) { Copy-Item -LiteralPath (Join-Path $src 'README.md') -Destination (Join-Path $Root 'README.md') -Force -ErrorAction SilentlyContinue }
-            Write-Log ("Toolbox mise à jour en {0}. Fermez-la et relancez BJMPC-Toolbox.bat pour utiliser la nouvelle version." -f $latest) 'OK'
-            $res.Ok = @($latest); $res.Version = $latest
-        } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
-    } catch { Write-Log ("Mise à jour annulée, rien n'a été remplacé : " + $_.Exception.Message) 'ERROR'; $res.Bad = @('mise à jour') }
-    Set-SyncResult $res
+    Write-Log 'Installation intégrée suspendue. La vérification manuelle reste disponible.' 'ERROR'
+    Set-SyncResult @{ Ok = @(); Bad = @('mise à jour suspendue'); Reboot = $false; Version = '' }
 }
 
 # ---------------------------------------------------------------- Mesures avant / après et rapport d'intervention
@@ -2318,7 +2285,7 @@ function Export-PrintersBackup {
         try {
             $proc = Start-Process -FilePath $exe -ArgumentList @('-B', '-F', ('"' + $exp + '"')) -PassThru -WindowStyle Hidden -ErrorAction Stop
             if (-not $proc.WaitForExit(240000)) { try { $proc.Kill() } catch {}; Write-Log 'Export PrintBrm trop long : abandonné.' 'WARN' }
-            elseif ($proc.ExitCode -eq 0 -and (Test-Path -LiteralPath $exp)) { $ok = $true }
+            elseif ($proc.ExitCode -eq 0 -and ((Get-Item -LiteralPath $exp -ErrorAction Stop).Length -gt 0)) { $ok = $true }
             else { Write-Log ("Export PrintBrm refusé (code {0})." -f $proc.ExitCode) 'WARN' }
         } catch { Write-Log ("Export PrintBrm impossible : " + $_.Exception.Message) 'WARN' }
     } else { Write-Log 'PrintBrm absent sur ce PC : seule la liste lisible est sauvegardée.' 'WARN' }
@@ -2327,7 +2294,7 @@ function Export-PrintersBackup {
 
 function Remove-DeadPrinters {
     # Retire les imprimantes réseau et ports orphelins demandés, SI ils sont toujours morts maintenant (revérifié ici).
-    # Sauvegarde obligatoire avant : sans export PrintBrm réussi (quand l'outil existe), rien n'est supprimé.
+    # Sauvegarde obligatoire avant : sans export PrintBrm réussi et non vide, rien n'est supprimé.
     param([string[]]$Names = @(), [string[]]$Ports = @())
     $ok = @(); $ko = @()
     $svc = Get-Service -Name Spooler -ErrorAction SilentlyContinue
@@ -2349,7 +2316,7 @@ function Remove-DeadPrinters {
     }
     if (($todoP.Count + $todoPo.Count) -eq 0) { Write-Log 'Rien à retirer.' 'WARN'; Set-SyncResult @{ Ok = @(); Bad = @($ko); Backup = '' }; return }
     $bk = Export-PrintersBackup
-    if (-not $bk -or ($bk.ExportAvailable -and -not $bk.ExportOk)) {
+    if (-not $bk -or -not $bk.ExportOk) {
         Write-Log 'Sauvegarde des imprimantes incomplète : rien n''a été supprimé.' 'ERROR'
         Set-SyncResult @{ Ok = @(); Bad = @($Names + $Ports); Backup = $(if ($bk) { $bk.Json } else { '' }) }; return
     }
@@ -2364,7 +2331,11 @@ function Remove-DeadPrinters {
     }
     # Ports : ceux demandés (orphelins) et ceux des imprimantes retirées, seulement s'ils ne servent plus à personne
     $inUse = @{}
-    try { foreach ($p in @(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop)) { $inUse[[string]$p.PortName] = $true } } catch {}
+    try { foreach ($p in @(Get-CimInstance -ClassName Win32_Printer -ErrorAction Stop)) { $inUse[[string]$p.PortName] = $true } } catch {
+        Write-Log 'Inventaire indisponible après retrait. Tous les ports sont conservés.' 'ERROR'
+        Set-SyncResult @{ Ok = @($ok); Bad = @($ko + $Ports + @('contrôle des ports')); Backup = $bk.Base }
+        return
+    }
     $netPorts = @{}
     foreach ($r in @($rows)) { if ($r.Kind -match '^(TCP/IP|IPP|WSD|Port orphelin)$') { $netPorts[[string]$r.Port] = $true } }
     foreach ($pn in @(@($todoPo | ForEach-Object { [string]$_.Name }) + $portsAfter | Sort-Object -Unique)) {
@@ -3158,7 +3129,7 @@ function Remove-AppxApps {
         try {
             Get-AppxProvisionedPackage -Online -ErrorAction Stop | Where-Object { $_.DisplayName -eq $n } |
                 ForEach-Object { Remove-AppxProvisionedPackage -Online -PackageName $_.PackageName -ErrorAction Stop | Out-Null }
-        } catch { Write-Log ("{0} (modèle des futurs comptes) : {1}" -f $n, $_.Exception.Message) 'WARN' }
+        } catch { $failed = $true; Write-Log ("{0} (modèle des futurs comptes) : {1}" -f $n, $_.Exception.Message) 'WARN' }
         if ($failed) { $ko++; $koNames += $n } else { $ok++; $okNames += $n; Write-Log "Désinstallée : $n" 'OK' }
     }
     Write-Log ("{0} application(s) désinstallée(s), {1} échec(s) ou refus." -f $ok, $ko) $(if ($ko -eq 0) { 'OK' } else { 'WARN' })
@@ -3268,6 +3239,12 @@ function Invoke-DiskCleanup {
     Write-Log '=== Nettoyage de disque Windows ==='
     $base = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches'
     $flag = 'StateFlags0077'
+    # Refus si le profil 77 est déjà utilisé, y compris par une catégorie hors sélection.
+    foreach ($category in @(Get-ChildItem -LiteralPath $base -ErrorAction Stop)) {
+        if ($category.GetValueNames() -contains $flag) {
+            throw 'Le profil cleanmgr 77 existe déjà. Nettoyage annulé, paramètres conservés.'
+        }
+    }
     $names = @($Script:CleanmgrSafe)
     if ($WindowsOld) { $names += 'Previous Installations' }
     $drive = $env:SystemDrive.TrimEnd(':')
@@ -3283,8 +3260,9 @@ function Invoke-DiskCleanup {
     if ($set.Count -eq 0) { Write-Log 'Aucune catégorie de nettoyage disponible.' 'WARN'; return }
     Write-Log ("{0} catégorie(s) sélectionnée(s). La fenêtre de nettoyage Windows s'ouvre : patientez jusqu'à sa fermeture." -f $set.Count)
     try {
-        Start-Process -FilePath 'cleanmgr.exe' -ArgumentList '/sagerun:77' -Wait -ErrorAction Stop
-    } catch { Write-Log "cleanmgr : $($_.Exception.Message)" 'WARN' }
+        $proc = Start-Process -FilePath 'cleanmgr.exe' -ArgumentList '/sagerun:77' -Wait -PassThru -ErrorAction Stop
+        if ($proc.ExitCode -ne 0) { throw ("cleanmgr a renvoyé le code " + $proc.ExitCode) }
+    } catch { Write-Log "cleanmgr : $($_.Exception.Message)" 'ERROR'; throw }
     finally {
         foreach ($k in $set) { Remove-ItemProperty -Path $k -Name $flag -ErrorAction SilentlyContinue }
     }
@@ -3986,7 +3964,7 @@ function Restore-Win11Defaults {
     if ($want.Count -eq 0) { Write-Log 'Aucun réglage sélectionné.' 'WARN'; return }
     $rows = @(Get-Win11DefaultsRows | Where-Object { $want -contains $_.Id })
     if ($rows.Count -eq 0) { Write-Log 'Rien à rétablir : les réglages choisis sont déjà ceux de Windows 11.' 'OK'; return }
-    [void](New-DriverRestorePoint)
+    if (-not (New-DriverRestorePoint)) { Set-SyncResult @{ Ok = @(); Bad = @($want); Reboot = $false }; return }
     $dir = Join-Path $Script:LogDir 'Backup'
     try { New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null } catch {}
     $file = Join-Path $dir ("AvantDefauts_{0}_{1}.json" -f $env:COMPUTERNAME, (Get-Date -Format 'yyyyMMdd_HHmmss'))

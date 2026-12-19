@@ -112,24 +112,21 @@ function Get-SystemSummary {
 }
 
 function New-RestorePoint {
-    # $Script:RestorePointOk = $true seulement si un point de moins de 10 minutes existe vraiment après l'appel : Windows peut refuser sans
-    # erreur (un point par 24 h par défaut, protection du système coupée). La limite de fréquence est remise ensuite.
-    Write-Log "Création d'un point de restauration..."
-    $k = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore'
+    # Respecter les réglages Windows. Un point ancien ou étranger ne vaut pas confirmation.
     $Script:RestorePointOk = $false
-    $old = $null; try { $old = (Get-ItemProperty -Path $k -Name SystemRestorePointCreationFrequency -ErrorAction Stop).SystemRestorePointCreationFrequency } catch {}
+    $label = 'BJMPC Maintenance ' + [guid]::NewGuid().ToString('N')
     try {
-        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
-        Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value 0 -Type DWord -ErrorAction SilentlyContinue
-        Checkpoint-Computer -Description "BJMPC Maintenance $(Get-Date -Format 'yyyy-MM-dd HH:mm')" -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue
-        $last = Get-ComputerRestorePoint -ErrorAction Stop | Sort-Object CreationTime -Descending | Select-Object -First 1
-        if ($last -and ((Get-Date) - [Management.ManagementDateTimeConverter]::ToDateTime($last.CreationTime)).TotalMinutes -le 10) { Write-Log "Point de restauration créé" 'OK'; $Script:RestorePointOk = $true; return }
-        Write-Log "Windows n'a pas créé de point de restauration (aucun point récent trouvé)." 'WARN'
+        $previous = @(Get-ComputerRestorePoint -ErrorAction Stop | ForEach-Object { [long]$_.SequenceNumber })
+        Checkpoint-Computer -Description $label -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue
+        $created = @(Get-ComputerRestorePoint -ErrorAction Stop | Where-Object {
+            $_.Description -ceq $label -and [long]$_.SequenceNumber -gt 0 -and $previous -notcontains [long]$_.SequenceNumber
+        })
+        if ($created.Count -ne 1) { throw 'Aucun nouveau point confirmé. Vérifiez la protection système et le délai Windows.' }
+        Write-Log ("Point de restauration confirmé : " + $created[0].SequenceNumber) 'OK'
+        $Script:RestorePointOk = $true
     } catch {
-        Write-Log "Point de restauration impossible : $($_.Exception.Message)" 'WARN'
-    } finally {
-        if ($null -eq $old) { Remove-ItemProperty $k -Name SystemRestorePointCreationFrequency -ErrorAction SilentlyContinue }
-        else { Set-ItemProperty $k -Name SystemRestorePointCreationFrequency -Value $old -Type DWord -ErrorAction SilentlyContinue }
+        Write-Log ("Point non confirmé : " + $_.Exception.Message) 'ERROR'
+        return
     }
 }
 
@@ -422,12 +419,11 @@ function Invoke-Cleanup {
     $before = (Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':'))).Free
     # Prefetch n'est plus vidé : Windows s'en sert pour lancer les applications plus vite.
     $la = Get-UserLocalDir
-    foreach ($p in @("$env:TEMP", "$env:windir\Temp", "$la\Temp",
-                     "$la\Microsoft\Windows\INetCache", "$la\CrashDumps",
-                     "$env:ProgramData\Microsoft\Windows\WER\ReportQueue")) {
+    # Conserver les rapports de panne et la corbeille pour une décision distincte.
+    foreach ($p in @("$env:TEMP", "$env:windir\Temp", "$la\Temp", "$la\Microsoft\Windows\INetCache")) {
+        if ([string]::IsNullOrWhiteSpace($p)) { continue }
         if (Test-Path $p) { Get-ChildItem $p -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
     }
-    Clear-RecycleBin -Force -ErrorAction SilentlyContinue
     if (Confirm-Action "Nettoyer aussi le magasin de composants (DISM StartComponentCleanup) ?") {
         Invoke-Native 'DISM.exe' '/Online /Cleanup-Image /StartComponentCleanup'
     }
@@ -522,6 +518,7 @@ function Start-SvcChecked {
 function Repair-SearchService {
     Write-Log '=== Réparation de Windows Search ==='
     New-RestorePoint
+    if (-not $Script:RestorePointOk) { throw 'Opération annulée avant modification.' }
     $exe = Join-Path $env:SystemRoot 'System32\SearchIndexer.exe'
     # 1. Fonctionnalité Windows retirée : la remettre (voie officielle, recrée service et fichiers)
     $feat = $null
@@ -554,6 +551,7 @@ function Repair-SearchService {
 function Repair-SysMainService {
     Write-Log '=== Réparation de SysMain ==='
     New-RestorePoint
+    if (-not $Script:RestorePointOk) { throw 'Opération annulée avant modification.' }
     $dll = Join-Path $env:SystemRoot 'System32\sysmain.dll'
     if (-not (Restore-SvcFile $dll)) { return }
     # 1. Appartenance au groupe svchost (sans elle, le service ne peut pas être chargé)
@@ -593,11 +591,12 @@ function Reset-PowerPlan {
 function Invoke-FullSequence {
     Write-Log "=== SÉQUENCE COMPLÈTE RECOMMANDÉE ==="
     New-RestorePoint
+    if (-not $Script:RestorePointOk) { throw 'Opération annulée avant modification.' }
     Invoke-DISM
     Invoke-SFC
     Invoke-Native 'chkdsk.exe' "$env:SystemDrive /scan"
     Reset-Services
-    Reset-Network
+    # La réinitialisation réseau reste disponible séparément (risque de coupure).
     Invoke-Cleanup
     Write-Log "=== SÉQUENCE TERMINÉE ===" 'OK'
     $Script:RebootNeeded = $true
@@ -628,10 +627,10 @@ function Show-Menu {
     Write-Host "   15) Modes d'alimentation"
     Write-Host ""
     Write-Host "   ENTRETIEN" -ForegroundColor Magenta
-    Write-Host "   16) Nettoyage (temp, corbeille, composants)"
+    Write-Host "   16) Nettoyage (temporaires, composants)"
     Write-Host "   17) Analyse antivirus Defender (rapide)"
     Write-Host ""
-    Write-Host "   99) SÉQUENCE COMPLÈTE recommandée (2,3,4,5,7,8,16)" -ForegroundColor Green
+    Write-Host "   99) SÉQUENCE COMPLÈTE recommandée (hors réinitialisation réseau)" -ForegroundColor Green
     Write-Host "    R) Redémarrer le PC     L) Ouvrir le dossier des logs     0) Quitter" -ForegroundColor Yellow
     Write-Host ""
     if ($Script:RebootNeeded) { Write-Host "   >> Un redémarrage est recommandé pour finaliser certaines actions <<" -ForegroundColor Yellow; Write-Host "" }
@@ -660,7 +659,7 @@ do {
         '15' { Show-Header "Alimentation"; Reset-PowerPlan; Wait-Key }
         '16' { Show-Header "Nettoyage"; Invoke-Cleanup; Wait-Key }
         '17' { Show-Header "Defender"; Invoke-DefenderScan; Wait-Key }
-        '99' { Show-Header "Séquence complète"; if (Confirm-Action "Lancer toute la séquence (peut durer 30 min et plus) ?") { Invoke-FullSequence }; Wait-Key }
+        '99' { Show-Header "Séquence complète"; if (Confirm-Action "Point de restauration, DISM, SFC, analyse du disque, services et nettoyage des temporaires (30 min ou plus) ?") { Invoke-FullSequence }; Wait-Key }
         'L'  { Start-Process explorer.exe $Script:LogDir }
         'R'  { if (Confirm-Action "Redémarrer maintenant ?") { Write-Log "Redémarrage demandé"; Restart-Computer -Force } }
         '0'  { }

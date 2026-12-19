@@ -48,6 +48,8 @@ Name: "desktopicon"; Description: "Créer un raccourci sur le Bureau"; GroupDesc
 [Files]
 Source: "{#SourceDir}\BJMPC-*.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\BJMPC-Toolbox.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Apercu.bat"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\Verif.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LISEZMOI.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion

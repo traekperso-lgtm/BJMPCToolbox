@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.3.2'
+$Script:AppVersion = '3.3.3'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -521,7 +521,7 @@ $Script:Prog       = $Script:Window.FindName('Prog')
 $Script:BtnCancel  = $Script:Window.FindName('BtnCancel')
 $Script:RebootChip = $Script:Window.FindName('RebootChip')
 $Script:Window.FindName('PcText').Text = "$env:COMPUTERNAME · Windows 11"
-$Script:Window.Title = "BJMPC Toolbox $Script:AppVersion"
+$Script:Window.Title = "BJMPC Toolbox $Script:AppVersion — version de test"
 
 $Script:ActionButtons = New-Object System.Collections.ArrayList
 $Script:Pages = @{}
@@ -845,10 +845,11 @@ $Script:RecentLines = New-Object System.Collections.ArrayList
 $Script:LastProgress = $null
 
 function Add-Console {
-    param([string]$Text, [string]$Color = '')
+    param([string]$Text, [string]$Color = '', [switch]$DeferScroll)
     $clean = ($Text -replace "`r", '' -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', '')
     $hex = '#C5C9D0'
     if ($Color -and $Script:ColorMap.ContainsKey($Color)) { $hex = $Script:ColorMap[$Color] }
+    $follow = -not $DeferScroll -and ($Script:Console.VerticalOffset + $Script:Console.ViewportHeight -ge $Script:Console.ExtentHeight - 2)
     $doc = $Script:Console.Document
     $isProgress = ($clean -match '^\s*\[[= ]*[\d.,]+%[= ]*\]\s*$' -or $clean -match '^\s*\d{1,3}(?:[.,]\d+)?\s*%\s*$')
     if ($isProgress -and $Script:LastProgress -and $doc.Blocks.Contains($Script:LastProgress)) {
@@ -862,7 +863,7 @@ function Add-Console {
     [void]$doc.Blocks.Add($p)
     $Script:LastProgress = $(if ($isProgress) { $p } else { $null })
     while ($doc.Blocks.Count -gt 2500) { [void]$doc.Blocks.Remove($doc.Blocks.FirstBlock) }
-    $Script:Console.ScrollToEnd()
+    if ($follow) { $Script:Console.ScrollToEnd() }
     if ($clean.Trim()) {
         [void]$Script:RecentLines.Add($clean)
         if ($Script:RecentLines.Count -gt 16) { $Script:RecentLines.RemoveAt(0) }
@@ -1029,7 +1030,9 @@ $Script:OnActionClick = {
 
 function Complete-Run {
     $r = $Script:Run
-    try { [void]$r.PS.EndInvoke($r.Handle) } catch {}
+    try { [void]$r.PS.EndInvoke($r.Handle) } catch {
+        if (-not $Script:Sync.Cancel) { $Script:RunFlags.Fail++; Add-Console $_.Exception.Message 'Red' }
+    }
     try {
         foreach ($er in @($r.PS.Streams.Error | Select-Object -First 8)) {
             Add-Console ("  [!]   " + $er.ToString().Trim()) 'DarkGray'
@@ -1043,8 +1046,15 @@ function Complete-Run {
     Set-Busy $false
     Update-RebootChip
     $secs = [int]((Get-Date) - $r.Started).TotalSeconds
-    if ($r.Title) { Add-Console ("✔ Terminé : {0} ({1} s)" -f $r.Title, $secs) 'Green' }
     $Script:RunFlags.Warn += $errCount
+    if ($res -is [hashtable] -and @($res.Bad | Where-Object { $_ }).Count) { $Script:RunFlags.Fail++ }
+    if ($r.Title) {
+        $status = 'Fin du traitement'; $color = 'Cyan'
+        if ($Script:Sync.Cancel) { $status = 'Interrompu'; $color = 'Yellow' }
+        elseif ($Script:RunFlags.Fail) { $status = 'Erreur ou résultat incomplet'; $color = 'Red' }
+        elseif ($Script:RunFlags.Warn) { $status = 'À vérifier'; $color = 'Yellow' }
+        Add-Console ("{0} · {1} ({2} s)" -f $status, $r.Title, $secs) $color
+    }
     try { Add-SessionEntry $r $res } catch { Write-Crash ("Session : " + $_.Exception.Message) }
     if ($r.OnDone) { try { & $r.OnDone $res } catch { Add-Console ("  [X]   " + $_.Exception.Message) 'Red' } }
     # La page Sauvegardes a demandé son état pendant qu'une autre opération tournait : on le lit maintenant.
@@ -1053,15 +1063,18 @@ function Complete-Run {
 
 function Update-Ui {
     $item = $null
-    $n = 0
+    $n = 0; $hasLines = $false
+    $follow = $Script:Console.VerticalOffset + $Script:Console.ViewportHeight -ge $Script:Console.ExtentHeight - 2
     while ($n -lt 300 -and $Script:Sync.Queue.TryDequeue([ref]$item)) {
         $n++
         if ($item.K -eq 'log') {
-            Add-Console ([string]$item.T) ([string]$item.C)
+            Add-Console ([string]$item.T) ([string]$item.C) -DeferScroll
+            $hasLines = $true
             if ([string]$item.T -match '^\s*\[X\]') { $Script:RunFlags.Fail++ } elseif ([string]$item.T -match '^\s*\[!\]') { $Script:RunFlags.Warn++ }
         }
         elseif ($item.K -eq 'prompt') { $Script:Timer.Stop(); try { Resolve-Prompt } finally { $Script:Timer.Start() } }
     }
+    if ($hasLines -and $follow) { $Script:Console.ScrollToEnd() }
     if ($Script:Run -and $Script:Run.Handle.IsCompleted -and $Script:Sync.Queue.IsEmpty) { Complete-Run }
     try { Update-AiUi } catch { Write-Crash ("Assistant : " + $_.Exception.ToString()) }
     # Surveillance en direct : nouveaux constats envoyés par le fil de surveillance
@@ -1180,10 +1193,14 @@ function Chk { param($l, $g, $d) [void]$list.Add([pscustomobject]@{ Label = $l; 
 # --- Vos fichiers et votre filet de sécurité
 $bak = $null
 try { $bak = Get-Content -LiteralPath (Join-Path $env:SystemDrive 'BJMPC-Logs\Sauvegarde\etat.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json } catch {}
+try {
+    $activeCfg = Get-Content -LiteralPath (Join-Path $env:ProgramFiles 'BJMPC\Sauvegarde\config.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+    if (-not $activeCfg.Identity -or $activeCfg.Identity -cne $bak.Config) { $bak = $null }
+} catch { $bak = $null }
 $bakDays = $null
 if ($bak -and $bak.LastSuccess) { try { $bakDays = [int][math]::Floor(((Get-Date) - [datetime]$bak.LastSuccess).TotalDays) } catch {} }
 $bakHint = if ($null -eq $bakDays) { 'Aucune sauvegarde : section Fichiers et restauration' } else { "Dernière il y a $bakDays jour(s) : section Fichiers et restauration" }
-Chk 'Fichiers personnels sauvegardés depuis moins de 8 jours' ($null -ne $bakDays -and $bakDays -le 7) $bakHint
+Chk 'Fichiers personnels sauvegardés depuis moins de 8 jours' ($null -ne $bakDays -and $bakDays -ge 0 -and $bakDays -le 7 -and $bak.Result -eq 'ok') $bakHint
 $auto = $false
 try { $tk = Get-ScheduledTask -TaskName 'BJMPC Sauvegarde automatique' -TaskPath '\BJMPC\' -ErrorAction Stop; $auto = ([string]$tk.State -ne 'Disabled') } catch {}
 Chk 'Sauvegarde automatique programmée' $auto 'À activer : section Fichiers et restauration'
@@ -1258,12 +1275,6 @@ function Refresh-Dashboard {
             $t = $Script:Tiles[$k.ToLower()]
             if ($t -and $res.Info.Contains($k)) { $t.V.Text = [string]$res.Info[$k][0]; $t.S.Text = [string]$res.Info[$k][1] }
         }
-        # Recherche de mise à jour de la Toolbox, une fois par lancement (lecture seule, rien n'est téléchargé)
-        if (-not $Script:UpdAutoDone -and -not $env:BJMPC_SELFTEST -and $Script:UpdCheckSpec) {
-            $Script:UpdAutoDone = $true
-            try { $Script:UpdNote.Text = 'Recherche d''une nouvelle version…' } catch {}
-            $Script:Window.Dispatcher.BeginInvoke([Action] { try { Start-Run -Engine $Script:UpdCheckSpec.Engine -Code (& $Script:UpdCheckSpec.CodeFn) -Title '' -OnDone $Script:UpdCheckSpec.OnDone } catch {} }, [Windows.Threading.DispatcherPriority]::ApplicationIdle) | Out-Null
-        }
     }
 }
 
@@ -1328,16 +1339,11 @@ function Build-Dashboard {
     [void]$p.Children.Add($hw)
 
     # ---- Mise à jour de la Toolbox (dépôt GitHub)
-    $upc = New-Card ('BJMPC Toolbox ' + $Script:AppVersion) 'Vérifie s''il existe une version plus récente sur GitHub. La mise à jour contrôle les fichiers téléchargés (présents, sans erreur de syntaxe, bonne version) et archive d''abord la version en place dans le dossier _Archive.'
+    $upc = New-Card ('BJMPC Toolbox ' + $Script:AppVersion) 'Vérification manuelle sur GitHub. Installation intégrée suspendue avant validation des paquets signés.'
     $chk = New-Spec 'tools' '' ''
     $chk.CodeFn = { 'Get-ToolboxUpdate -Current ' + (ConvertTo-PsLiteral ([string]$Script:AppVersion)) }
-    $Script:UpdCheckSpec = $chk
     $chk.OnDone = { param($r) try { if ($r.Error) { $Script:UpdNote.Text = 'Vérification impossible (Internet ?) : ' + [string]$r.Error } elseif ($r.Newer) { $Script:UpdNote.Text = ('Version {0} disponible (en place : {1}).' -f $r.Latest, $r.Current) } else { $Script:UpdNote.Text = ('À jour ({0}).' -f $r.Current) } } catch {} }
-    $ins = New-Spec 'tools' '' 'Mise à jour de la Toolbox'
-    $ins.CodeFn = { 'Install-ToolboxUpdate -Root ' + (ConvertTo-PsLiteral ([string]$Script:Root)) + ' -Current ' + (ConvertTo-PsLiteral ([string]$Script:AppVersion)) }
-    $ins.ConfirmFn = { 'Télécharger et installer la dernière version de la Toolbox depuis GitHub ? La version en place est archivée d''abord ; il faudra relancer la Toolbox.' }
-    $ins.OnDone = { param($r) try { if ($r.Version) { $Script:UpdNote.Text = ('Mise à jour {0} installée : fermez la Toolbox et relancez BJMPC-Toolbox.bat.' -f $r.Version) } } catch {} }
-    Add-Row $upc.Body 'Mise à jour' 'Rien n''est téléchargé sans votre clic.' '' 'n' @((New-Btn 'Vérifier' $chk), (New-Btn 'Mettre à jour' $ins))
+    Add-Row $upc.Body 'Version' 'Lecture du script de référence sur GitHub au clic.' '' 'n' @((New-Btn 'Vérifier' $chk))
     $Script:UpdNote = New-Text '' 13 '#5AD1FF' 'Normal' -Wrap
     [void]$upc.Body.Children.Add($Script:UpdNote)
     [void]$p.Children.Add($upc.Card)
@@ -1383,7 +1389,7 @@ function Add-DiagnosticCards {
 function Build-Maintenance {
     $p = New-Page 'maint' 'Réparer Windows' 'Dans l''ordre recommandé : l''image Windows d''abord, puis les fichiers système, puis le disque.'
     $seq = New-Card 'Réparation guidée' '' '' 'n'
-    $seqSpec = New-Spec 'maint' 'Invoke-FullSequence' 'Séquence complète' @{ 'RestoreHealth' = 'yes'; 'composants' = 'yes' } 'Lancer toute la séquence ? Elle peut durer 30 minutes et plus.'
+    $seqSpec = New-Spec 'maint' 'Invoke-FullSequence' 'Séquence complète' @{ 'RestoreHealth' = 'yes'; 'composants' = 'yes' } 'Demander un point de restauration, lancer DISM, SFC, vérifier le disque, réinitialiser les services et nettoyer les temporaires et composants ? Comptez au moins 30 minutes. Le réseau reste inchangé.'
     $seqSpec.AutoDefault = 'no'
     $seqBtn = New-Btn 'Lancer la séquence complète' $seqSpec -Primary
     $seqBtn.HorizontalAlignment = 'Left'; $seqBtn.Margin = '0,12,0,0'
@@ -1574,7 +1580,7 @@ function Build-Gaming {
     [void]$hg.Body.Children.Add($hbar)
     [void]$p.Children.Add($hg.Card)
 
-    $c = New-Card 'Réglages de jeu de Windows' 'Mode Jeu, capture en arrière-plan désactivée, jeux fenêtrés optimisés avec fréquence variable. Les options ci-dessous se cochent ou non.'
+    $c = New-Card 'Réglages de jeu de Windows' 'Mode Jeu, capture et bouton Xbox inchangés, jeux fenêtrés optimisés avec fréquence variable. Les options ci-dessous se cochent ou non.'
     $Script:GamingChecks.Hags = New-Check 'Activer aussi la planification GPU matérielle (HAGS, voir ci-dessus)' $true
     $Script:GamingChecks.Mouse = New-Check 'Désactiver l''accélération de la souris (précision du pointeur, effet à la prochaine session)' $false
     $Script:GamingChecks.Mpo = New-Check 'Désactiver MPO (Multiplane Overlay) : seulement en cas de scintillement ou de bug d''affichage OLED/VRR (peut rester sans effet sur Windows 11 24H2 et plus récent)' $false
@@ -1600,7 +1606,7 @@ function Build-Gaming {
         (New-Btn 'Performances optimales' (New-Spec 'opt' 'Set-BuiltinPowerPlan -Mode ultimate' 'Plan Performances optimales' @{} '' $Script:AfterChange)))
     [void]$p.Children.Add($pw.Card)
 
-    [void](New-TweakCard $p 'Barre de jeu et capture' 'Les réglages de jeu coupent déjà la capture pour votre session. Cette option applique la désactivation complète (stratégie) pour tous les comptes.')
+    [void](New-TweakCard $p 'Barre de jeu et capture' 'Le profil de jeu conserve vos préférences de capture. Cette option applique la désactivation complète (stratégie) pour tous les comptes.')
     # ---- NVIDIA : écritures sur le SSD et services en arrière-plan
     $nv = New-Card 'NVIDIA : services en arrière-plan et écritures sur le SSD' 'Les pilotes 621.14 et 621.24 font réécrire en continu un journal par « NVIDIA Display Container LS » (jusqu''à 30 Go par heure sur le SSD). Correctif ciblé : seul le greffon fautif est coupé, le Panneau de configuration et NVIDIA App continuent de marcher. Mode à la demande : plus aucun service NVIDIA ne tourne en arrière-plan ; ils sont lancés quand vous ouvrez l''application. Les réglages appliqués (G-SYNC, couleurs, profils de jeux) restent actifs. Tout s''annule.' 'Annulable' 'g'
     $Script:NvNote = New-Text 'Cliquez sur « Analyser » : services, version du pilote et écritures réelles mesurées pendant 20 secondes.' 13 '#9298A3' 'Normal' -Wrap
@@ -1708,9 +1714,10 @@ function Show-NvmeInfo {
         else { 'pile SCSI standard (stornvme + disk.sys)' })
     $ctl = @($S.Controllers | ForEach-Object { "{0} [{1}]" -f $_.Name, $_.Service }) -join ' · '
     $txt = "État : {0}. Contrôleurs : {1}." -f $drv, $(if ($ctl) { $ctl } else { 'aucun NVMe' })
-    if (($S.Overrides.Count -or $S.FeatureSet) -and -not $S.NativeRunning) { $txt += ' Activation posée mais pas en service : redémarrez. Si rien ne change, Windows l''a bloquée sur cette version : revenez au pilote standard.' }
-    if (-not $S.Eligible -and -not $S.NativeRunning) { $txt += ' Non proposé sur ce PC : ' + [string]$S.Reason }
-    if ($S.BitLocker) { $txt += ' BitLocker actif : il sera suspendu pour deux redémarrages.' }
+    if ($null -eq $S.BitLocker) { $txt += ' BitLocker non déterminé.' }
+    elseif ($S.BitLocker) { $txt += ' BitLocker actif.' }
+    else { $txt += ' Protection BitLocker inactive.' }
+    if ($S.Reason) { $txt += ' ' + [string]$S.Reason }
     $Script:NvmeNote.Text = $txt
 }
 
@@ -1743,21 +1750,19 @@ function Build-System {
     Add-Row $w.Body 'Revenir aux valeurs d''origine' 'Annule tous les réglages de cette page (alimentation, TRIM ReFS, optimisation planifiée).' '' 'n' @((New-Btn 'Revenir' (New-Spec 'opt' 'Restore-StorageSettings' 'Stockage : valeurs d''origine' @{} '' $Script:AfterChange)))
     [void]$p.Children.Add($w.Card)
 
-    $n = New-Card 'Pilote NVMe natif de Windows (nvmedisk.sys)' 'Remplace la pile SCSI (stornvme + disk.sys) par le pilote NVMe natif conçu pour Windows Server 2025 : moins de latence, surtout en accès aléatoires. Deux méthodes posées ensemble : les stratégies d''origine et le magasin de fonctionnalités de démarrage (celle qui fonctionne encore depuis le blocage de mars 2026). Non pris en charge par Microsoft sur Windows 11 : Samsung Magician, WD Dashboard et des logiciels de sauvegarde peuvent ne plus voir le disque, et son identifiant change. Proposé seulement si tous les SSD NVMe utilisent le pilote Microsoft standard ; point de restauration obligatoire, BitLocker suspendu, retour automatique de Windows à la configuration précédente si le démarrage échoue.' 'Expert' 'w'
-    $Script:NvmeNote = New-Text 'Cliquez sur « Vérifier » pour savoir si ce PC est éligible.' 13 '#9298A3' 'Normal' -Wrap
+    $n = New-Card 'Pilote NVMe natif de Windows (nvmedisk.sys)' 'Diagnostic uniquement. La bascule et son annulation dédiée sont suspendues.' 'Expert' 'w'
+    $Script:NvmeNote = New-Text 'Cliquez sur « Vérifier » pour afficher la configuration.' 13 '#9298A3' 'Normal' -Wrap
     $Script:NvmeNote.Margin = '0,8,0,4'
     [void]$n.Body.Children.Add($Script:NvmeNote)
     $nb = New-Object Windows.Controls.WrapPanel
     $nb.Margin = '-8,4,0,0'
     [void]$nb.Children.Add((New-Btn 'Vérifier' (New-Spec 'opt' 'Show-NvmeState' 'Pilote NVMe : vérification' @{} '' { param($r) Show-NvmeInfo $r })))
-    [void]$nb.Children.Add((New-Btn 'Activer le pilote natif' (New-Spec 'opt' 'Enable-NativeNvme' 'Pilote NVMe natif' @{} 'Activer le pilote NVMe natif (expérimental) ? Un point de restauration sera créé d''abord ; en cas de problème au démarrage : démarrage avancé > Restauration du système. Les outils Samsung Magician, WD Dashboard et certains logiciels de sauvegarde peuvent ne plus reconnaître le disque.' $Script:AfterChange)))
-    [void]$nb.Children.Add((New-Btn 'Revenir au pilote standard' (New-Spec 'opt' 'Disable-NativeNvme' 'Pilote NVMe standard' @{} '' $Script:AfterChange)))
     [void]$n.Body.Children.Add($nb)
     [void]$p.Children.Add($n.Card)
 
     # Nettoyage (déplacé depuis Réparer en 3.2)
     $ent = New-Card 'Nettoyage' 'Libérer de la place sans toucher aux fichiers personnels.'
-    Add-Row $ent.Body 'Nettoyage' 'Fichiers temporaires, corbeille, magasin de composants.' '' 'n' @((New-Btn 'Nettoyer' (New-Spec 'maint' 'Invoke-Cleanup' 'Nettoyage')))
+    Add-Row $ent.Body 'Nettoyage' 'Temporaires et cache Internet. Corbeille et rapports de panne conservés. DISM sur confirmation.' '' 'n' @((New-Btn 'Nettoyer' (New-Spec 'maint' 'Invoke-Cleanup' 'Nettoyage')))
     $wo = New-Check 'Supprimer aussi l''ancienne installation de Windows (Windows.old) : retour à la version précédente impossible ensuite' $false
     $wo.Margin = '0,10,0,0'
     $woSpec = New-Spec 'tools' 'Invoke-DiskCleanup' 'Nettoyage de disque Windows'
@@ -1996,10 +2001,14 @@ $recs = @($Script:Orig.Values | Where-Object { $types -contains [string]$_.Type 
 if ($recs.Count -eq 0) { Write-Log 'Rien à annuler pour cette sélection.' 'WARN' }
 else {
     [array]::Reverse($recs)
-    foreach ($r in $recs) { Restore-Record $r; $Script:Orig.Remove($r.Key) }
-    Save-Orig
+    $failed = 0
+    foreach ($r in $recs) {
+        try { Restore-Record $r } catch { $failed++; continue }
+        $Script:Orig.Remove($r.Key)
+        Save-Orig
+    }
     $Script:RebootNeeded = $true
-    Write-Log ("{0} modification(s) annulée(s). Redémarrage conseillé." -f $recs.Count) 'OK'
+    Write-Log ("Annulations effectuées : {0}. À réessayer : {1}." -f ($recs.Count - $failed), $failed) $(if ($failed) { 'ERROR' } else { 'OK' })
 }
 '@
 
@@ -2738,11 +2747,11 @@ function Show-BackupStatus {
         if ($st -and $st.LastSuccess) { try { $d = [datetime]$st.LastSuccess; $last = $d.ToString('dd/MM/yyyy à HH:mm'); $days = [int][math]::Floor(((Get-Date) - $d).TotalDays) } catch {} }
         if ($last) {
             $age = if ($days -le 0) { 'aujourd''hui' } elseif ($days -eq 1) { 'hier' } else { "il y a $days jours" }
-            Line 'Dernière sauvegarde' ("{0}  ·  {1}" -f $last, $age) $(if ($days -le 7) { '#62D98B' } else { '#F5B94A' })
-        } else { Line 'Dernière sauvegarde' 'Aucune pour l''instant' '#F5B94A' }
+            Line 'Dernière copie complète' ("{0}  ·  {1}" -f $last, $age) $(if ($days -le 7) { '#62D98B' } else { '#F5B94A' })
+        } else { Line 'Dernière copie complète' 'Aucune pour l''instant' '#F5B94A' }
         if ($st -and [string]$st.Result -notin 'ok', '' -and $st.Message) { Line 'Dernier essai' ([string]$st.Message) $(if ([string]$st.Result -eq 'partiel') { '#F5B94A' } else { '#FF7B7B' }) }
         if ($st -and [string]$st.Result -eq 'suspect') {
-            $cs = New-Spec 'bak' '[void](Invoke-FileBackup -AcceptDeletions)' 'Sauvegarde des fichiers' @{} 'Mettre le miroir à jour malgré le grand nombre de fichiers qui ne sont plus sur le PC ? Ils ne sont pas effacés tout de suite : ils restent 30 jours dans « Miroir-Corbeille » sur le disque de sauvegarde.' { param($r) Refresh-BackupStatus }
+            $cs = New-Spec 'bak' '[void](Invoke-FileBackup -AcceptDeletions)' 'Sauvegarde des fichiers' @{} 'Mettre le miroir à jour malgré le grand nombre de fichiers qui ne sont plus sur le PC ? Ils ne sont pas effacés tout de suite : ils sont conservés dans « Miroir-Corbeille » sur le disque de sauvegarde.' { param($r) Refresh-BackupStatus }
             $cb = New-Btn 'Confirmer et mettre le miroir à jour' $cs
             $cb.HorizontalAlignment = 'Left'; $cb.Margin = '0,10,0,0'
             [void]$pn.Children.Add($cb)
@@ -2857,7 +2866,7 @@ function Build-Backup {
     $b.Browsers.FontSize = 14
     [void]$c.Body.Children.Add($b.Browsers)
     [void]$c.Body.Children.Add((Hint 'Survolez un dossier pour voir son emplacement réel (il peut être dans OneDrive). Les mots de passe des navigateurs ne sont pas copiés : Windows les chiffre et ils ne serviraient à rien ailleurs.'))
-    $b.MirrorHint = Hint 'Miroir : tout le dossier utilisateur est recopié à l''identique (sauf AppData, OneDrive, iCloud et les dossiers système). Un fichier supprimé du PC quitte le miroir mais reste 30 jours dans « Miroir-Corbeille ». Si un passage devait retirer une grande partie du miroir (dossier déplacé, disque différent, logiciel malveillant), il est suspendu et la Toolbox demande confirmation.'
+    $b.MirrorHint = Hint 'Miroir : tout le dossier utilisateur est recopié à l''identique (sauf AppData, OneDrive, iCloud et les dossiers système). Un fichier supprimé du PC quitte le miroir mais est conservé dans « Miroir-Corbeille ». Si un passage devait retirer une grande partie du miroir (dossier déplacé, disque différent, logiciel malveillant), il est suspendu et la Toolbox demande confirmation.'
     $b.MirrorHint.Visibility = 'Collapsed'
     [void]$c.Body.Children.Add($b.MirrorHint)
 
@@ -2923,7 +2932,7 @@ function Build-Backup {
     foreach ($line in @(
             'Ce sont les fichiers personnels qui sont sauvegardés, pas Windows ni les logiciels : en cas de panne du disque, on réinstalle Windows puis on récupère les fichiers.',
             'Un fichier ouvert au moment de la sauvegarde (une boîte Outlook, par exemple) peut être sauté ; il est repris à la sauvegarde suivante.',
-            'Mode « Dossiers choisis » : un fichier supprimé du PC reste dans la sauvegarde. Mode « Miroir » : il quitte le miroir mais reste 30 jours dans « Miroir-Corbeille ». Pour récupérer un seul fichier : « Ouvrir la sauvegarde » et copiez-le.',
+            'Mode « Dossiers choisis » : un fichier supprimé du PC reste dans la sauvegarde. Mode « Miroir » : il quitte le miroir mais est conservé dans « Miroir-Corbeille ». Pour récupérer un seul fichier : « Ouvrir la sauvegarde » et copiez-le.',
             'La sauvegarde automatique ne dépend pas de la Toolbox : elle est installée dans C:\Program Files\BJMPC\Sauvegarde. Journaux : C:\BJMPC-Logs\Sauvegarde.')) {
         $t = New-Text ('•  ' + $line) 13 '#C5C9D0' 'Normal' -Wrap
         $t.Margin = '0,8,0,0'
@@ -5108,7 +5117,7 @@ function Build-Summary {
     $Script:SumUi.Voice = New-Check 'Activer la voix' $true
     [void]$c.Body.Children.Add($Script:SumUi.Voice)
     $azc = Get-AzureConfig
-    $Script:SumUi.Neural = New-Check 'Voix naturelle Azure (Internet requis)' ([bool]$azc.Key)
+    $Script:SumUi.Neural = New-Check 'Envoyer le texte et le prénom à Azure pour cette lecture (Internet)' $false
     [void]$c.Body.Children.Add($Script:SumUi.Neural)
     $row = New-Object Windows.Controls.StackPanel; $row.Orientation = 'Horizontal'; $row.Margin = '26,2,0,6'
     $lbl = New-Text 'Voix :' 13 '#C5C9D0' 'Normal'; $lbl.VerticalAlignment = 'Center'; $lbl.Margin = '0,0,10,0'
@@ -5144,7 +5153,9 @@ function Build-Summary {
                 $cur = Get-AzureConfig
                 if ($k -ne $cur.Key -or $r -ne $cur.Region) { Save-AzureConfig $k $r }
             } catch {}
-            Show-SummaryWindow $sc ([bool]$Script:SumUi.Voice.IsChecked) 0 ([bool]$Script:SumUi.Neural.IsChecked) (Get-SelectedNeuralVoice)
+            $useCloud = [bool]$Script:SumUi.Voice.IsChecked -and [bool]$Script:SumUi.Neural.IsChecked
+            $Script:SumUi.Neural.IsChecked = $false
+            Show-SummaryWindow $sc ([bool]$Script:SumUi.Voice.IsChecked) 0 $useCloud (Get-SelectedNeuralVoice)
         } } -Primary
     $go.Margin = '0,0,0,0'
     [void]$bar.Children.Add($go)
@@ -5152,7 +5163,7 @@ function Build-Summary {
                 try {
                     $reg = ([string]$Script:SumUi.AzureRegion.Text).Trim().ToLower(); if (-not $reg) { $reg = 'francecentral' }
                     Save-AzureConfig ([string]$Script:SumUi.AzureKey.Password).Trim() $reg
-                    $Script:SumUi.Neural.IsChecked = [bool]([string]$Script:SumUi.AzureKey.Password).Trim()
+                    $Script:SumUi.Neural.IsChecked = $false
                     Add-Console 'Clé de la voix naturelle enregistrée (chiffrée pour ce compte Windows).' 'Green'
                 } catch { Add-Console ("  [X]   Enregistrement de la clé impossible : " + $_.Exception.Message) 'Red' }
             } }))
@@ -5350,28 +5361,7 @@ function Test-SummarySelf {
         Show-SummaryWindow (New-SummaryScenes (Get-DemoEntries) 'Marie' 'BJMPC Informatique' 'Mia' $true) $false 4
         $o += 'OK     Fenêtre du résumé ouverte et fermée'
     } catch { $o += ("ECHEC  Fenêtre du résumé  " + $_.Exception.ToString()) }
-    try {
-        # Voix naturelle : synthèse réelle (si Internet) puis lecture dans la fenêtre pendant quelques secondes.
-        $azc = Get-AzureConfig
-        if (-not $azc.Key) { $o += 'INFO   Voix naturelle : aucune clé Azure enregistrée (voix de l''ordinateur utilisée)' }
-        else {
-            $f = Join-Path ([IO.Path]::GetTempPath()) 'bjmpc_selftest_voix.mp3'
-            Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
-            $ps = [PowerShell]::Create()
-            [void]$ps.AddScript($Script:NeuralCode).AddArgument('Test de la voix naturelle.').AddArgument('fr-FR-DeniseNeural').AddArgument($f).AddArgument($azc.Key).AddArgument($azc.Region)
-            $as = $ps.BeginInvoke()
-            $end = (Get-Date).AddSeconds(25)
-            while (-not $as.IsCompleted -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 150 }
-            if ($as.IsCompleted) {
-                try { [void]$ps.EndInvoke($as); $o += ("OK     Voix naturelle : synthèse {0} octets" -f (Get-Item -LiteralPath $f).Length) }
-                catch { $m = $_.Exception.Message; if ($_.Exception.InnerException) { $m = $_.Exception.InnerException.Message }; $o += ("INFO   Voix naturelle indisponible : " + $m) }
-            } else { $o += 'INFO   Voix naturelle : délai dépassé (25 s)'; try { [void]$ps.BeginStop($null, $null) } catch {} }
-            Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
-            Show-SummaryWindow (New-SummaryScenes (Get-DemoEntries) 'Marie' 'BJMPC Informatique' 'Mia' $true) $true 14 $true 'fr-FR-DeniseNeural'
-            $st = $Script:NarrStats
-            if ($st) { $o += ("INFO   Voix naturelle dans la fenêtre : {0} phrase(s) lue(s), {1} repli(s)" -f $st.Played, $st.Fallbacks) }
-        }
-    } catch { $o += ("ECHEC  Voix naturelle  " + $_.Exception.ToString()) }
+    $o += 'INFO   Azure ignoré dans cet autotest. Utiliser le test vocal dédié.'
     return $o
 }
 
@@ -5381,7 +5371,7 @@ function Test-SummarySelf {
 #region Assistant IA
 # L'assistant ne lance jamais de commande libre : il ne peut appeler QUE les actions de la Toolbox listées ici, par le
 # même chemin qu'un clic (journal, résumé client, annulation). Diagnostics : lancés seuls. Réparations : accord demandé
-# à chaque fois, sauf celles marquées sans risque si l'option « réparations sans risque » est cochée.
+# pour chaque action, même si une ancienne préférence automatique est enregistrée.
 $Script:AiTools = @(
     @{ N = 'bilan_pc'; L = 'Bilan du PC'; E = 'maint'; C = 'Get-SystemSummary'; K = 'read'; D = 'Résumé du PC : version de Windows, processeur, mémoire, disques et place libre.' }
     @{ N = 'erreurs_windows'; L = 'Erreurs relevées par Windows (7 jours)'; E = 'evt'; C = 'Get-EventFindings -Days 7'; K = 'read'; D = 'Lit les journaux de Windows des 7 derniers jours (Système, Application, Defender) et donne pour chaque erreur la cause probable et la correction connue. Premier réflexe pour plantages, écrans bleus, lenteurs, périphériques qui décrochent.' }
@@ -5398,26 +5388,26 @@ $Script:AiTools = @(
     @{ N = 'recherche_et_sysmain'; L = 'Windows Search et SysMain'; E = 'maint'; C = 'Get-SearchSysMainState'; K = 'read'; D = 'Dit si la recherche Windows et SysMain sont désactivés ou supprimés.' }
     @{ N = 'nvidia'; L = 'Carte NVIDIA'; E = 'opt'; C = 'Get-NvidiaState -Seconds 10'; K = 'read'; D = 'Pilote NVIDIA, services et écritures sur le SSD (seulement si le PC a une carte NVIDIA).' }
     @{ N = 'applications_a_jour'; L = 'Applications à mettre à jour'; E = 'tools'; C = 'Get-WingetUpdates'; K = 'read'; D = 'Applications installées qui ont une mise à jour disponible.' }
-    @{ N = 'reparer_image_windows'; L = 'Vérifier et réparer l''image de Windows (DISM)'; E = 'maint'; C = 'Invoke-DISM'; A = @{ 'RestoreHealth' = 'yes' }; K = 'act'; Safe = $true; D = 'Vérifie l''image de Windows et la répare si elle est abîmée (Internet nécessaire). À faire avant les fichiers système.' }
-    @{ N = 'reparer_fichiers_systeme'; L = 'Réparer les fichiers système (SFC)'; E = 'maint'; C = 'Invoke-SFC'; K = 'act'; Safe = $true; D = 'Contrôle et répare les fichiers système de Windows (10 à 30 minutes).' }
-    @{ N = 'vider_cache_dns'; L = 'Vider le cache DNS'; E = 'tools'; C = 'Clear-DnsCache'; K = 'act'; Safe = $true; D = 'Vide le cache DNS : sites qui ne s''ouvrent plus alors qu''Internet fonctionne.' }
-    @{ N = 'reinitialiser_reseau'; L = 'Réinitialiser le réseau'; E = 'maint'; C = 'Reset-Network'; K = 'act'; Safe = $false; D = 'Remet à zéro la pile réseau (Winsock, TCP/IP). Coupe la connexion un instant ; redémarrage conseillé ensuite.' }
-    @{ N = 'reparer_windows_update'; L = 'Réparer Windows Update'; E = 'maint'; C = 'Reset-WindowsUpdate'; K = 'act'; Safe = $true; D = 'Remet à zéro les composants de Windows Update (mises à jour bloquées ou en échec).' }
-    @{ N = 'services_par_defaut'; L = 'Services essentiels par défaut'; E = 'maint'; C = 'Reset-Services'; K = 'act'; Safe = $true; D = 'Remet les services essentiels de Windows à leur démarrage d''origine.' }
-    @{ N = 'reparer_wmi'; L = 'Réparer WMI'; E = 'maint'; C = 'Repair-WMI'; K = 'act'; Safe = $false; D = 'Vérifie et répare le dépôt WMI (outils d''information système en échec).' }
-    @{ N = 'reparer_recherche'; L = 'Réparer Windows Search'; E = 'maint'; C = 'Repair-SearchService'; K = 'act'; Safe = $true; D = 'Réinstalle ou réactive la recherche Windows si elle a été désactivée ou supprimée.' }
-    @{ N = 'reconstruire_index'; L = 'Reconstruire l''index de recherche'; E = 'maint'; C = 'Reset-Search'; K = 'act'; Safe = $true; D = 'Efface et reconstruit l''index : la recherche ne trouve pas des fichiers qui existent.' }
-    @{ N = 'reparer_sysmain'; L = 'Réparer SysMain'; E = 'maint'; C = 'Repair-SysMainService'; K = 'act'; Safe = $true; D = 'Réinstalle ou réactive SysMain (préchargement des applications).' }
-    @{ N = 'reparer_store'; L = 'Réparer le Microsoft Store'; E = 'maint'; C = 'Reset-Store'; K = 'act'; Safe = $true; D = 'Vide le cache du Microsoft Store et le réenregistre.' }
-    @{ N = 'nettoyage'; L = 'Nettoyage des fichiers temporaires'; E = 'maint'; C = 'Invoke-Cleanup'; K = 'act'; Safe = $true; D = 'Supprime les fichiers temporaires et vide la corbeille système. Pour un disque presque plein.' }
-    @{ N = 'vider_file_impression'; L = 'Vider la file d''impression'; E = 'tools'; C = 'Clear-PrintQueue'; K = 'act'; Safe = $true; D = 'Vide la file d''impression bloquée et relance le spouleur.' }
-    @{ N = 'redemarrer_audio'; L = 'Redémarrer les services audio'; E = 'tools'; C = 'Restart-AudioServices'; K = 'act'; Safe = $true; D = 'Relance les services du son : plus de son, périphérique audio introuvable.' }
-    @{ N = 'redemarrer_explorateur'; L = 'Redémarrer l''Explorateur'; E = 'tools'; C = 'Restart-ExplorerShell'; K = 'act'; Safe = $true; D = 'Relance la barre des tâches et l''Explorateur figés.' }
-    @{ N = 'synchroniser_horloge'; L = 'Synchroniser l''horloge'; E = 'tools'; C = 'Sync-Clock'; K = 'act'; Safe = $true; D = 'Remet l''heure à l''heure (erreurs de certificat, sites sécurisés refusés).' }
-    @{ N = 'analyse_antivirus'; L = 'Analyse antivirus rapide'; E = 'maint'; C = 'Invoke-DefenderScan'; K = 'act'; Safe = $true; D = 'Met à jour Microsoft Defender et lance une analyse rapide.' }
-    @{ N = 'mettre_a_jour_applications'; L = 'Mettre à jour les applications'; E = 'tools'; C = 'Update-WingetApps'; K = 'act'; Safe = $false; D = 'Installe les mises à jour des applications (winget).' }
-    @{ N = 'masquer_pilotes_intel_anciens'; L = 'Masquer les pilotes Intel plus anciens'; E = 'tools'; C = 'Hide-IntelWuDowngrades'; K = 'act'; Safe = $true; D = 'Empêche Windows Update de réinstaller des pilotes Intel plus anciens que ceux en place.' }
-    @{ N = 'point_de_restauration'; L = 'Créer un point de restauration'; E = 'opt'; C = 'New-RestorePoint'; K = 'act'; Safe = $true; D = 'Crée un point de restauration système.' }
+    @{ N = 'reparer_image_windows'; L = 'Vérifier et réparer l''image de Windows (DISM)'; E = 'maint'; C = 'Invoke-DISM'; A = @{ 'RestoreHealth' = 'yes' }; K = 'act'; D = 'Vérifie l''image de Windows et la répare si elle est abîmée (Internet nécessaire). À faire avant les fichiers système.' }
+    @{ N = 'reparer_fichiers_systeme'; L = 'Réparer les fichiers système (SFC)'; E = 'maint'; C = 'Invoke-SFC'; K = 'act'; D = 'Contrôle et répare les fichiers système de Windows (10 à 30 minutes).' }
+    @{ N = 'vider_cache_dns'; L = 'Vider le cache DNS'; E = 'tools'; C = 'Clear-DnsCache'; K = 'act'; D = 'Vide le cache DNS : sites qui ne s''ouvrent plus alors qu''Internet fonctionne.' }
+    @{ N = 'reinitialiser_reseau'; L = 'Réinitialiser le réseau'; E = 'maint'; C = 'Reset-Network'; K = 'act'; D = 'Remet à zéro la pile réseau (Winsock, TCP/IP). Coupe la connexion un instant ; redémarrage conseillé ensuite.' }
+    @{ N = 'reparer_windows_update'; L = 'Réparer Windows Update'; E = 'maint'; C = 'Reset-WindowsUpdate'; K = 'act'; D = 'Remet à zéro les composants de Windows Update (mises à jour bloquées ou en échec).' }
+    @{ N = 'services_par_defaut'; L = 'Services essentiels par défaut'; E = 'maint'; C = 'Reset-Services'; K = 'act'; D = 'Remet les services essentiels de Windows à leur démarrage d''origine.' }
+    @{ N = 'reparer_wmi'; L = 'Réparer WMI'; E = 'maint'; C = 'Repair-WMI'; K = 'act'; D = 'Vérifie et répare le dépôt WMI (outils d''information système en échec).' }
+    @{ N = 'reparer_recherche'; L = 'Réparer Windows Search'; E = 'maint'; C = 'Repair-SearchService'; K = 'act'; D = 'Réinstalle ou réactive la recherche Windows si elle a été désactivée ou supprimée.' }
+    @{ N = 'reconstruire_index'; L = 'Reconstruire l''index de recherche'; E = 'maint'; C = 'Reset-Search'; K = 'act'; D = 'Efface et reconstruit l''index : la recherche ne trouve pas des fichiers qui existent.' }
+    @{ N = 'reparer_sysmain'; L = 'Réparer SysMain'; E = 'maint'; C = 'Repair-SysMainService'; K = 'act'; D = 'Réinstalle ou réactive SysMain (préchargement des applications).' }
+    @{ N = 'reparer_store'; L = 'Réparer le Microsoft Store'; E = 'maint'; C = 'Reset-Store'; K = 'act'; D = 'Vide le cache du Microsoft Store et le réenregistre.' }
+    @{ N = 'nettoyage'; L = 'Nettoyage des fichiers temporaires'; E = 'maint'; C = 'Invoke-Cleanup'; K = 'act'; D = 'Supprime les fichiers temporaires et le cache Internet. Conserve la corbeille et les rapports de panne.' }
+    @{ N = 'vider_file_impression'; L = 'Vider la file d''impression'; E = 'tools'; C = 'Clear-PrintQueue'; K = 'act'; D = 'Supprime les travaux en attente de toutes les imprimantes, tous utilisateurs confondus, puis relance le spouleur.' }
+    @{ N = 'redemarrer_audio'; L = 'Redémarrer les services audio'; E = 'tools'; C = 'Restart-AudioServices'; K = 'act'; D = 'Relance les services du son : plus de son, périphérique audio introuvable.' }
+    @{ N = 'redemarrer_explorateur'; L = 'Redémarrer l''Explorateur'; E = 'tools'; C = 'Restart-ExplorerShell'; K = 'act'; D = 'Relance la barre des tâches et l''Explorateur figés.' }
+    @{ N = 'synchroniser_horloge'; L = 'Synchroniser l''horloge'; E = 'tools'; C = 'Sync-Clock'; K = 'act'; D = 'Remet l''heure à l''heure (erreurs de certificat, sites sécurisés refusés).' }
+    @{ N = 'analyse_antivirus'; L = 'Analyse antivirus rapide'; E = 'maint'; C = 'Invoke-DefenderScan'; K = 'act'; D = 'Met à jour Microsoft Defender et lance une analyse rapide.' }
+    @{ N = 'mettre_a_jour_applications'; L = 'Mettre à jour les applications'; E = 'tools'; C = 'Update-WingetApps'; K = 'act'; D = 'Installe les mises à jour des applications (winget).' }
+    @{ N = 'masquer_pilotes_intel_anciens'; L = 'Masquer les pilotes Intel plus anciens'; E = 'tools'; C = 'Hide-IntelWuDowngrades'; K = 'act'; D = 'Empêche Windows Update de réinstaller des pilotes Intel plus anciens que ceux en place.' }
+    @{ N = 'point_de_restauration'; L = 'Créer un point de restauration'; E = 'opt'; C = 'New-RestorePoint'; K = 'act'; D = 'Crée un point de restauration système.' }
 )
 $Script:AiToolMap = @{}
 foreach ($t in $Script:AiTools) { $Script:AiToolMap[$t.N] = $t }
@@ -5437,9 +5427,8 @@ Règles : tu ne peux agir que par les outils fournis. N'invente jamais un résul
 $Script:Ai = @{
     Hist = (New-Object System.Collections.ArrayList); Pending = (New-Object System.Collections.ArrayList)
     Call = $null; Shared = $null; Pid = 0; Port = 8765; Steps = 0; WaitRun = $false; RpDone = $false; Stopped = $false
-    Auto = $false; Busy = $false; State = $null; CurCall = $null; CurTool = $null; CurStep = $null; Thinking = $null
+    Proposal = $null; Busy = $false; State = $null; CurCall = $null; CurTool = $null; CurStep = $null; Thinking = $null
 }
-try { $Script:Ai.Auto = ((Get-ItemProperty -Path $Script:UiZoomKey -Name AiAutoSafe -ErrorAction Stop).AiAutoSafe -eq 1) } catch {}
 
 function New-AiButton {
     # Bouton hors de la liste des actions : reste utilisable pendant qu'une opération tourne.
@@ -5633,7 +5622,7 @@ function Step-AiPending {
         foreach ($x in @($Script:Ai.Pending)) { Add-AiToolResult $x 'Non exécuté (limite d''étapes).' }
         $Script:Ai.Pending.Clear(); Invoke-AiTurn; return
     }
-    if ($t.K -eq 'act' -and -not ($Script:Ai.Auto -and $t.Safe)) { Show-AiProposal $c $t; return }
+    if ($t.K -ne 'read') { Show-AiProposal $c $t; return }
     Invoke-AiTool $c $t
 }
 
@@ -5650,6 +5639,7 @@ function Show-AiProposal {
     $ok = New-AiButton 'Autoriser' { param($s, $e) Resolve-AiProposal $s.Tag $true } -Primary
     $no = New-AiButton 'Refuser' { param($s, $e) Resolve-AiProposal $s.Tag $false }
     $tag = @{ Call = $Call; Tool = $Tool; Row = $row; Panel = $sp }
+    $Script:Ai.Proposal = $tag
     $ok.Tag = $tag; $no.Tag = $tag
     [void]$row.Children.Add($ok); [void]$row.Children.Add($no)
     [void]$sp.Children.Add($row)
@@ -5661,7 +5651,8 @@ function Show-AiProposal {
 function Resolve-AiProposal {
     param($Tag, [bool]$Yes)
     if ($Script:Run) { Add-Console 'Une opération est en cours : attendez sa fin avant de répondre à l''assistant.' 'Yellow'; return }
-    if ($Tag.Done) { return }
+    if ($Tag.Done -or $Script:Ai.Stopped -or -not [object]::ReferenceEquals($Tag, $Script:Ai.Proposal)) { return }
+    $Script:Ai.Proposal = $null
     $Tag.Done = $true
     $Tag.Panel.Children.Remove($Tag.Row)
     [void]$Tag.Panel.Children.Add((New-Text $(if ($Yes) { 'Autorisé.' } else { 'Refusé.' }) 12.5 '#9298A3'))
@@ -5673,7 +5664,9 @@ function Resolve-AiProposal {
 function Invoke-AiTool {
     param($Call, $Tool)
     $code = [string]$Tool.C
-    if ($Tool.K -eq 'act' -and -not $Script:Ai.RpDone -and $Tool.E -in @('maint', 'opt', 'evt') -and $Tool.N -ne 'point_de_restauration') { $code = "New-RestorePoint`r`n" + $code; $Script:Ai.RpDone = $true }
+    if ($Tool.K -eq 'act' -and $Tool.E -in @('maint','opt','evt') -and $Tool.N -notin @('point_de_restauration','reparer_recherche','reparer_sysmain')) {
+        $code = 'New-RestorePoint; if (-not $Script:RestorePointOk) { throw "Opération annulée avant modification." }' + "`r`n" + $code
+    }
     $Script:Ai.CurCall = $Call; $Script:Ai.CurTool = $Tool
     $Script:Ai.CurStep = Add-AiNote ('{0} : {1}…' -f $(if ($Tool.K -eq 'act') { 'Réparation' } else { 'Diagnostic' }), $Tool.L) '#5AD1FF'
     Set-AiStatus ('En cours : ' + $Tool.L)
@@ -5690,6 +5683,7 @@ function Complete-AiTool {
     param($Res)
     $lines = @(); if ($Script:Sync.Capture) { $lines = @($Script:Sync.Capture) }
     $Script:Sync.Capture = $null
+    if ($Script:Ai.Stopped) { return }
     $t = $Script:Ai.CurTool
     $txt = (@($lines | ForEach-Object { ([string]$_).TrimEnd() } | Where-Object { $_.Trim() -and $_ -notmatch '^\s*[=\-─]{6,}\s*$' }) -join "`n")
     if ($txt.Length -gt 3500) { $txt = '…' + $txt.Substring($txt.Length - 3500) }
@@ -5714,7 +5708,7 @@ function Send-AiMessage {
     param([string]$Text)
     $Text = $Text.Trim()
     if (-not $Text) { return }
-    if ($Script:Ai.Busy) { Add-Console 'L''assistant travaille encore : attendez sa réponse ou cliquez sur « Arrêter ».' 'Yellow'; return }
+    if ($Script:Ai.Busy -or $Script:Ai.Call -or $Script:Run) { Add-Console 'L''assistant travaille encore : attendez sa réponse ou cliquez sur « Arrêter ».' 'Yellow'; return }
     if (-not (Get-AiProvider)) { Add-AiNote 'L''assistant n''est pas encore installé : cliquez sur « Vérifier », puis « Installer » dans la carte ci-dessus.' '#F5B94A'; return }
     $Script:Ai.Stopped = $false; $Script:Ai.Steps = 0; $Script:Ai.CurStep = $null; $Script:Ai.Busy = $true
     Add-AiBubble 'user' $Text
@@ -5725,6 +5719,11 @@ function Send-AiMessage {
 
 function Stop-AiAgent {
     $Script:Ai.Stopped = $true
+    if ($Script:Ai.Proposal) {
+        $Script:Ai.Proposal.Done = $true
+        $Script:Ai.Proposal.Row.IsEnabled = $false
+        $Script:Ai.Proposal = $null
+    }
     $Script:Ai.Pending.Clear()
     if ($Script:Ai.Shared) { $Script:Ai.Shared.Stop = $true }
     if ($Script:Ai.Call) { try { [void]$Script:Ai.Call.PS.BeginStop($null, $null) } catch {} }
@@ -5734,7 +5733,7 @@ function Stop-AiAgent {
 
 function Reset-AiChat {
     Stop-AiAgent
-    $Script:Ai.Hist.Clear(); $Script:Ai.RpDone = $false; $Script:Ai.Stopped = $false
+    $Script:Ai.Hist.Clear(); $Script:Ai.RpDone = $false
     $Script:AiChat.Children.Clear()
     Add-AiNote 'Nouvelle conversation. Décrivez le problème, ou choisissez un exemple ci-dessus.'
 }
@@ -5770,7 +5769,7 @@ function Show-AiState {
 }
 
 function Build-Assistant {
-    $p = New-Page 'ai' 'Assistant IA' 'Décrivez le problème comme à un technicien : l''assistant lance les diagnostics de la Toolbox, explique ce qu''il trouve et propose les réparations. Il ne peut utiliser que les outils de la Toolbox et demande votre accord avant toute modification. L''IA tourne sur ce PC : rien n''est envoyé sur Internet.'
+    $p = New-Page 'ai' 'Assistant IA' 'Décrivez le problème comme à un technicien : l''assistant lance les diagnostics de la Toolbox, explique ce qu''il trouve et propose les réparations. Il ne peut utiliser que les outils de la Toolbox et demande votre accord avant toute modification. Le modèle tourne sur ce PC. Certains outils, comme Windows Update, utilisent Internet.'
 
     $ic = New-Card 'Installation de l''IA locale' 'Moteur llama.cpp (libre, MIT) et un modèle au choix : LFM3 1,7B (Liquid AI, licence LFM Open) ou Qwen3.5 4B / 9B (Apache 2.0), téléchargés une seule fois depuis GitHub et Hugging Face, empreintes SHA-256 vérifiées. Ensuite, tout fonctionne hors ligne. Le moteur ne tourne que pendant que la Toolbox est ouverte.' 'Optionnel' 'n'
     $Script:AiSetupNote = New-Text 'Cliquez sur « Vérifier ».' 13 '#9298A3' 'Normal' -Wrap
@@ -5784,13 +5783,7 @@ function Build-Assistant {
     [void]$w.Children.Add((New-Btn 'Installer : plus fiable (~5,7 Go)' (New-Spec 'tools' 'Install-AiAll -Key solide' 'Assistant IA : installation (plus fiable)' @{} 'Télécharger le moteur llama.cpp (environ 50 Mo) et le modèle Qwen3.5 9B (environ 5,7 Go) ? Conseillé à partir de 16 Go de mémoire : raisonne mieux, mais plus lent sans carte graphique.' { param($r) Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
     [void]$w.Children.Add((New-Btn 'Supprimer l''IA' (New-Spec 'tools' 'Remove-AiFiles' 'Assistant IA : suppression' @{} 'Arrêter l''assistant et supprimer le moteur et les modèles (plusieurs Go libérés) ? Rien d''autre n''est modifié.' { param($r) $Script:Ai.Pid = 0; Start-Run -Engine 'tools' -Code 'Get-AiState' -Title '' -OnDone { param($x) Show-AiState $x } })))
     [void]$ic.Body.Children.Add($w)
-    $Script:AiAutoChk = New-Check 'Laisser l''assistant lancer seul les réparations sans risque (DISM, SFC, caches, services par défaut…). Les autres demandent toujours votre accord. Un point de restauration est créé avant la première réparation.' $Script:Ai.Auto
-    $Script:AiAutoChk.Margin = '0,12,0,0'
-    $Script:AiAutoChk.Add_Click({
-        $Script:Ai.Auto = [bool]$Script:AiAutoChk.IsChecked
-        try { New-Item -Path $Script:UiZoomKey -Force -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty -Path $Script:UiZoomKey -Name AiAutoSafe -Value $(if ($Script:Ai.Auto) { 1 } else { 0 }) -Type DWord } catch {}
-    })
-    [void]$ic.Body.Children.Add($Script:AiAutoChk)
+    [void]$ic.Body.Children.Add((New-Text 'Chaque réparation exige votre accord. Arrêter invalide toute proposition en attente.' 13 '#C5C9D0' 'Normal' -Wrap))
     [void]$p.Children.Add($ic.Card)
 
     $cc = New-Card 'Conversation' 'Exemples :'
@@ -6243,10 +6236,62 @@ Set-BackupResult $res
         # Voix et résumé (si présents)
         if (Get-Command Test-SummarySelf -ErrorAction SilentlyContinue) { foreach ($l in (Test-SummarySelf)) { $out.Add($l) } }
     } catch { T 'Auto-test' $false $_.Exception.ToString() }
+    # Vérifier chaque contrôle attendu une fois. Les voix optionnelles ne remplacent aucun contrôle.
+    $required = @(
+        'PowerShell'
+        'Moteurs chargés'
+        'Catalogues'
+        'Pages'
+        'Assistant IA : outils reliés aux moteurs'
+        'Assistant IA : définitions JSON'
+        'Ouverture de chaque onglet'
+        'Boutons'
+        'Analyse des applications (Get-BloatApps + liste)'
+        'Magasin de pilotes (analyse + liste)'
+        'Pilotes : analyse complète (appareils + Windows Update + règles)'
+        'Comparaison avec Windows 11 (analyse + liste)'
+        'Lecture automatique CD/DVD (analyse + listes)'
+        'Imprimantes (analyse + liste)'
+        'Rapport d''intervention : HTML (ce qui a été fait, mesures, notes)'
+        'Historique des actions annulables (lecture + liste)'
+        'Doublons de photos : identiques octet par octet (2 PNG), piège même taille/date écarté'
+        'Doublons de photos : même image PNG/BMP (pixels)'
+        'Doublons de photos : vignettes côte à côte et pages de groupes'
+        'Fenêtre contenue dans l''écran'
+        'Sauvegarde miroir : copie, exclusions (AppData, OneDrive, NTUSER), corbeille'
+        'Appareils fantômes (analyse + liste)'
+        'Pilotes téléchargés (recherche + liste)'
+        'Accueil : fiche d''identité'
+        'Bilan rapide (Dépannage et diagnostic)'
+        'Observateur d''événements : analyse et liste'
+        'Observateur d''événements : code de réparation'
+        'Observateur d''événements : fonctions de réparation présentes'
+        'Observateur d''événements : surveillance en direct'
+        'Sauvegarde : état, utilisateurs et disques'
+        'Sauvegarde : code de configuration'
+        'Journal de session'
+        'Assistant IA : boucle complète (serveur simulé)'
+        'Exécution Get-LicenseInfo'
+        'Exécution Get-StartupItems'
+        'Exécution Get-StorageHealth'
+        'Exécution Get-SecurityAudit'
+        'Exécution Show-State'
+        'Exécution Show-HardwareProfile'
+        'Textes du résumé'
+        'Avatar construit et animé'
+        'Fenêtre du résumé ouverte et fermée'
+    )
+    foreach ($label in $required) {
+        $pattern = '^OK\s+' + [regex]::Escape($label) + '(?:\s|$)'
+        if (@($out | Where-Object { $_ -match $pattern }).Count -ne 1) { $out.Add('ECHEC  Manquant ou dupliqué : ' + $label) }
+    }
+    $failed = @($out | Where-Object { $_ -match '^ECHEC\s' }).Count -gt 0
+    if (-not $failed) { $out.Add('BJMPC_SELFTEST_OK') }
     $out.Add(''); $out.Add('--- Console de l''application ---')
     try { $out.Add((Get-ConsoleText)) } catch {}
     $dest = $env:BJMPC_SELFTEST
     [IO.File]::WriteAllLines($dest, $out, (New-Object Text.UTF8Encoding($true)))
+    if ($failed) { exit 1 }
     exit 0
 }
 
