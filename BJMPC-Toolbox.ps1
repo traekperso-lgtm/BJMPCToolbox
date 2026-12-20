@@ -1427,11 +1427,11 @@ function Add-Guide {
     $Script:Guide = @{Input=$box; Note=$note; Apply=$apply; Open=$open}
     Reset-Guide
     $box.Add_TextChanged({ Reset-Guide })
-    $box.Add_KeyDown({param($sender,$eventArgs) if ($eventArgs.Key -eq 'Return') { $eventArgs.Handled=$true; Search-Guide }})
+    $box.Add_KeyDown({param($keySource,$keyEvent) if ($keyEvent.Key -eq 'Return') { $keyEvent.Handled=$true; Search-Guide }})
     $Script:Window.Add_PreviewKeyDown({
-        param($sender,$eventArgs)
-        if ($eventArgs.Key -eq 'K' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control') {
-            Open-Page 'dash'; [void]$Script:Guide.Input.Focus(); $Script:Guide.Input.SelectAll(); $eventArgs.Handled=$true
+        param($keySource,$keyEvent)
+        if ($keyEvent.Key -eq 'K' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control') {
+            Open-Page 'dash'; [void]$Script:Guide.Input.Focus(); $Script:Guide.Input.SelectAll(); $keyEvent.Handled=$true
         }
     })
 }
