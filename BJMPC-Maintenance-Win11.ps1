@@ -251,57 +251,76 @@ function Reset-Services {
     Write-Log "Note : WinDefend/TrustedInstaller peuvent refuser la modification selon la protection anti-altération." 'WARN'
 }
 
+function Invoke-GuidedService {
+    param([ValidateSet('Audiosrv','Spooler','WSearch')][string]$Name, [switch]$Apply)
+    $svc = Get-Service -Name $Name -ErrorAction Stop
+    $state = [string]$svc.Status
+    $mode = [string]$svc.StartType
+    $eligible = $state -eq 'Stopped' -and $mode -eq 'Automatic'
+    $started = $false
+    if ($Apply) {
+        if (-not $eligible) { throw "État modifié ou service non admissible. Relancez le diagnostic." }
+        Start-Service -Name $Name -ErrorAction Stop
+        $svc = Get-Service -Name $Name -ErrorAction Stop
+        $svc.WaitForStatus('Running', [TimeSpan]::FromSeconds(10))
+        $state = [string](Get-Service -Name $Name -ErrorAction Stop).Status
+        if ($state -ne 'Running') { throw "Le service ne reste pas en marche." }
+        $started = $true
+        $eligible = $false
+    }
+    Write-Log ("{0} · {1} · {2}" -f $Name,$state,$mode)
+    $Sync.Result = @{ Name=$Name; State=$state; Mode=$mode; Eligible=$eligible; Started=$started }
+}
+
 function Reset-WindowsUpdate {
-    Write-Log "Réinitialisation de Windows Update"
-    $svcs = 'wuauserv','bits','cryptsvc','msiserver','usosvc','dosvc'
-    foreach ($s in $svcs) { Stop-Service -Name $s -Force -ErrorAction SilentlyContinue }
+    # Ne pas purger les transferts BITS ni les sauvegardes des interventions précédentes.
+    $stopped = @()
+    $copies = @()
     $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-    foreach ($p in @("$env:windir\SoftwareDistribution", "$env:windir\System32\catroot2")) {
-        if (Test-Path $p) {
-            try { Rename-Item -Path $p -NewName ("{0}.bak_{1}" -f (Split-Path $p -Leaf), $stamp) -ErrorAction Stop; Write-Log "Renommé : $p" 'OK' }
-            catch { Write-Log "Impossible de renommer $p : $($_.Exception.Message)" 'WARN' }
+    try {
+        foreach ($name in 'wuauserv','bits','cryptsvc') {
+            $svc = Get-Service -Name $name -ErrorAction Stop
+            if ($svc.Status -eq 'Stopped') { continue }
+            if ($svc.Status -ne 'Running') { throw "État transitoire de $name" }
+            $stopped += $name
+            Stop-Service -Name $name -ErrorAction Stop
         }
+        foreach ($p in @("$env:windir\SoftwareDistribution", "$env:windir\System32\catroot2")) {
+            if (Test-Path -LiteralPath $p -PathType Container -ErrorAction Stop) {
+                $copy = "$p.bak_$stamp"
+                Rename-Item -LiteralPath $p -NewName (Split-Path $copy -Leaf) -ErrorAction Stop
+                $copies += $p
+                Write-Log "Copie conservée · $copy"
+            }
+        }
+        if (-not $copies.Count) { throw 'Aucun dossier à réinitialiser.' }
+    } catch {
+        foreach ($p in $copies) {
+            try { Rename-Item -LiteralPath "$p.bak_$stamp" -NewName (Split-Path $p -Leaf) -ErrorAction Stop }
+            catch { Write-Log "Restauration manuelle nécessaire · $p.bak_$stamp" 'ERROR' }
+        }
+        throw
+    } finally {
+        $failed = @()
+        [array]::Reverse($stopped)
+        foreach ($name in $stopped) {
+            try { Start-Service -Name $name -ErrorAction Stop }
+            catch { $failed += $name }
+        }
+        if ($failed.Count) { throw ("Contrôlez ces services · " + ($failed -join ', ')) }
     }
-    # Files BITS
-    Get-ChildItem "$env:ALLUSERSPROFILE\Microsoft\Network\Downloader" -Filter 'qmgr*.dat' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
-    # Retiré : ré-enregistrement de DLL (regsvr32) et « winsock reset », hérités de Windows 7 : sans effet sur
-    # Windows Update de Windows 11, plusieurs de ces DLL n'existent plus.
-    foreach ($s in 'cryptsvc','bits','wuauserv','usosvc') { Start-Service -Name $s -ErrorAction SilentlyContinue }
-    # Copies .bak de plus de 30 jours : supprimées (elles peuvent peser plusieurs Go). La copie du jour est gardée.
-    foreach ($b in @(Get-ChildItem -Path "$env:windir", "$env:windir\System32" -Directory -Filter '*.bak_*' -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '^(SoftwareDistribution|catroot2)\.bak_\d{8}_\d{6}$' -and $_.CreationTime -lt (Get-Date).AddDays(-30) })) {
-        Remove-Item -LiteralPath $b.FullName -Recurse -Force -ErrorAction SilentlyContinue
-        if (-not (Test-Path -LiteralPath $b.FullName)) { Write-Log "Ancienne copie supprimée : $($b.FullName)" 'OK' }
-    }
-    Write-Log "Windows Update réinitialisé (copie .bak du jour conservée)" 'OK'
     $Script:RebootNeeded = $true
+    Write-Log 'Relancez la recherche de mises à jour pour vérifier le résultat.' 'OK'
 }
 
 function Reset-Network {
-    Write-Log "Réinitialisation de la pile réseau"
-    Invoke-Native 'ipconfig.exe' '/flushdns'
-    Invoke-Native 'ipconfig.exe' '/release'
-    Invoke-Native 'netsh.exe' 'winsock reset'
-    Invoke-Native 'netsh.exe' 'int ip reset'
-    Invoke-Native 'netsh.exe' 'int ipv6 reset'
-    Invoke-Native 'nbtstat.exe' '-R'
-    Invoke-Native 'nbtstat.exe' '-RR'
-    Invoke-Native 'arp.exe' '-d *'
-    Invoke-Native 'ipconfig.exe' '/renew'
-    Invoke-Native 'ipconfig.exe' '/registerdns'
-    try { Clear-DnsClientCache } catch {}
-    Write-Log "Réseau réinitialisé - redémarrage recommandé" 'OK'
+    if (-not (Confirm-Action "Réinitialiser Winsock et TCP/IP ? Vérifiez la sauvegarde des IP fixes, DNS et VPN. La session distante peut être perdue.")) { return }
     $Script:RebootNeeded = $true
-
-    if (Confirm-Action "Réinitialiser aussi le pare-feu Windows aux valeurs par défaut ?") {
-        Invoke-Native 'netsh.exe' 'advfirewall reset'
+    foreach ($arg in 'winsock reset','int ip reset') {
+        Invoke-Native 'netsh.exe' $arg
+        if ($Script:LastNativeCode -ne 0) { throw "Réinitialisation incomplète · $arg" }
     }
-    if (Confirm-Action "Réinitialisation TOTALE des adaptateurs réseau (netcfg -d) ? Les cartes seront réinstallées, IP statiques perdues") {
-        Invoke-Native 'netcfg.exe' '-d'
-    }
-    if (Confirm-Action "Réinitialiser les paramètres proxy WinHTTP ?") {
-        Invoke-Native 'netsh.exe' 'winhttp reset proxy'
-    }
+    Write-Log 'Redémarrez puis contrôlez les paramètres réseau.' 'OK'
 }
 
 function Reset-Graphics {
@@ -415,20 +434,21 @@ function Repair-WMI {
 }
 
 function Invoke-Cleanup {
-    Write-Log "Nettoyage des fichiers temporaires"
-    $before = (Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':'))).Free
-    # Prefetch n'est plus vidé : Windows s'en sert pour lancer les applications plus vite.
-    $la = Get-UserLocalDir
-    # Conserver les rapports de panne et la corbeille pour une décision distincte.
-    foreach ($p in @("$env:TEMP", "$env:windir\Temp", "$la\Temp", "$la\Microsoft\Windows\INetCache")) {
-        if ([string]::IsNullOrWhiteSpace($p)) { continue }
-        if (Test-Path $p) { Get-ChildItem $p -Recurse -Force -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue }
+    # Périmètre volontairement restreint. Aucun profil utilisateur ni chemin TEMP fourni par la session.
+    $dir = Get-Item -LiteralPath (Join-Path ([Environment]::GetFolderPath('Windows')) 'Temp') -Force -ErrorAction Stop
+    if (-not $dir.PSIsContainer -or ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw 'Dossier temporaire non vérifiable.'
     }
-    if (Confirm-Action "Nettoyer aussi le magasin de composants (DISM StartComponentCleanup) ?") {
-        Invoke-Native 'DISM.exe' '/Online /Cleanup-Image /StartComponentCleanup'
+    $limit = (Get-Date).AddDays(-7)
+    $count = 0
+    $ignored = 0
+    foreach ($f in Get-ChildItem -LiteralPath $dir.FullName -File -Filter '*.tmp' -ErrorAction Stop) {
+        if ($f.Extension -ne '.tmp' -or ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            $f.LastWriteTime -ge $limit -or $f.CreationTime -ge $limit) { continue }
+        try { Remove-Item -LiteralPath $f.FullName -ErrorAction Stop; $count++ }
+        catch { $ignored++ }
     }
-    $after = (Get-PSDrive -Name ($env:SystemDrive.TrimEnd(':'))).Free
-    Write-Log ("Espace libéré : {0} Mo" -f [math]::Round(($after - $before)/1MB,0)) 'OK'
+    Write-Log "$count fichier(s) supprimé(s), $ignored inaccessible(s)." $(if ($ignored) { 'WARN' } else { 'OK' })
 }
 
 function Invoke-DefenderScan {

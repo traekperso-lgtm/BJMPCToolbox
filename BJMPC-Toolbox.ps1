@@ -15,7 +15,7 @@
 #>
 
 $ErrorActionPreference = 'Continue'
-$Script:AppVersion = '3.3.3'
+$Script:AppVersion = '3.4.0'
 $Script:Root       = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Script:LogDir     = Join-Path $env:SystemDrive 'BJMPC-Logs'
 $Script:BackupDir  = Join-Path $Script:LogDir 'Backup'
@@ -291,18 +291,17 @@ $Script:Xaml = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BJMPC Toolbox" Width="1320" Height="860" MinWidth="1020" MinHeight="640"
-        Background="#050506" Foreground="#ECEDEF" FontFamily="Segoe UI" FontSize="14"
+        Background="#08111C" Foreground="#ECEDEF" FontFamily="Segoe UI" FontSize="14"
         WindowStartupLocation="CenterScreen" UseLayoutRounding="True" SnapsToDevicePixels="True">
   <Window.Resources>
     <Style x:Key="Btn" TargetType="Button">
       <Setter Property="Foreground" Value="#ECEDEF"/>
       <Setter Property="Background" Value="Transparent"/>
-      <Setter Property="BorderBrush" Value="#2A2E36"/>
+      <Setter Property="BorderBrush" Value="#40566C"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="16,0"/>
       <Setter Property="MinHeight" Value="40"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -310,8 +309,8 @@ $Script:Xaml = @'
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
             </Border>
             <ControlTemplate.Triggers>
-              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#14181E"/></Trigger>
-              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#5AD1FF"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#20374B"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#63E6D1"/></Trigger>
               <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.4"/></Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -320,12 +319,11 @@ $Script:Xaml = @'
     </Style>
     <Style x:Key="BtnPrimary" TargetType="Button">
       <Setter Property="Foreground" Value="#04141C"/>
-      <Setter Property="Background" Value="#5AD1FF"/>
+      <Setter Property="Background" Value="#63E6D1"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Padding" Value="18,0"/>
       <Setter Property="MinHeight" Value="40"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
@@ -346,7 +344,6 @@ $Script:Xaml = @'
       <Setter Property="Height" Value="44"/>
       <Setter Property="Margin" Value="0,1"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
@@ -356,8 +353,8 @@ $Script:Xaml = @'
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Background" Value="#101318"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="B" Property="Background" Value="#14181E"/>
-                <Setter Property="Foreground" Value="#5AD1FF"/>
+                <Setter TargetName="B" Property="Background" Value="#20374B"/>
+                <Setter Property="Foreground" Value="#63E6D1"/>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -365,12 +362,11 @@ $Script:Xaml = @'
       </Setter>
     </Style>
     <Style x:Key="Tab" TargetType="RadioButton">
-      <Setter Property="Foreground" Value="#9298A3"/>
+      <Setter Property="Foreground" Value="#B3C2D3"/>
       <Setter Property="Height" Value="42"/>
       <Setter Property="FontSize" Value="14"/>
       <Setter Property="Margin" Value="0,0,4,0"/>
       <Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
@@ -381,7 +377,7 @@ $Script:Xaml = @'
               <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#ECEDEF"/></Trigger>
               <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="Background" Value="#101318"/></Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="B" Property="BorderBrush" Value="#5AD1FF"/>
+                <Setter TargetName="B" Property="BorderBrush" Value="#63E6D1"/>
                 <Setter Property="Foreground" Value="#ECEDEF"/>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -400,7 +396,7 @@ $Script:Xaml = @'
                 <Track.Thumb>
                   <Thumb>
                     <Thumb.Template>
-                      <ControlTemplate TargetType="Thumb"><Border Background="#2A2E36" CornerRadius="5" Margin="2"/></ControlTemplate>
+                      <ControlTemplate TargetType="Thumb"><Border Background="#40566C" CornerRadius="5" Margin="2"/></ControlTemplate>
                     </Thumb.Template>
                   </Thumb>
                 </Track.Thumb>
@@ -420,7 +416,7 @@ $Script:Xaml = @'
     <Border Grid.Column="0" Background="#0A0B0D" BorderBrush="#1A1D22" BorderThickness="0,0,1,0">
       <DockPanel Margin="16,24,16,20" LastChildFill="True">
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8,0,0,22">
-          <Border Width="36" Height="36" CornerRadius="10" Background="#5AD1FF">
+          <Border Width="36" Height="36" CornerRadius="10" Background="#63E6D1">
             <TextBlock Text="BJ" Foreground="#04141C" FontFamily="Consolas" FontWeight="SemiBold" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
           </Border>
           <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
@@ -428,7 +424,7 @@ $Script:Xaml = @'
             <TextBlock Text="Informatique" Foreground="#8A909B" FontSize="12"/>
           </StackPanel>
         </StackPanel>
-        <Border DockPanel.Dock="Bottom" BorderBrush="#1D2026" BorderThickness="1" CornerRadius="12" Padding="14,12">
+        <Border DockPanel.Dock="Bottom" BorderBrush="#293F54" BorderThickness="1" CornerRadius="12" Padding="14,12">
           <StackPanel>
             <StackPanel Orientation="Horizontal">
               <Ellipse Width="8" Height="8" Fill="#62D98B" Margin="0,0,8,0"/>
@@ -464,7 +460,7 @@ $Script:Xaml = @'
           </StackPanel>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock x:Name="StatusText" Text="Prêt" Foreground="#C5C9D0" VerticalAlignment="Center"/>
-            <ProgressBar x:Name="Prog" Width="170" Height="4" Margin="14,0,0,0" IsIndeterminate="False" Visibility="Collapsed" Background="#1D2026" Foreground="#5AD1FF" BorderThickness="0"/>
+            <ProgressBar x:Name="Prog" Width="170" Height="4" Margin="14,0,0,0" IsIndeterminate="False" Visibility="Collapsed" Background="#293F54" Foreground="#63E6D1" BorderThickness="0"/>
           </StackPanel>
         </DockPanel>
       </Border>
@@ -544,10 +540,10 @@ function New-Text {
 
 function New-Tag {
     param([string]$Text, [string]$Kind = 'n')
-    $bg = 'Transparent'; $fg = '#B4B9C2'; $bd = '#2A2E36'
+    $bg = 'Transparent'; $fg = '#B4B9C2'; $bd = '#40566C'
     switch ($Kind) {
         'w' { $bg = '#2A2210'; $fg = '#F5B94A'; $bd = '#2A2210' }
-        'a' { $bg = '#102632'; $fg = '#5AD1FF'; $bd = '#102632' }
+        'a' { $bg = '#102632'; $fg = '#63E6D1'; $bd = '#102632' }
         'g' { $bg = '#10281A'; $fg = '#62D98B'; $bd = '#10281A' }
         'r' { $bg = '#2E1416'; $fg = '#FF7B7B'; $bd = '#2E1416' }
     }
@@ -567,6 +563,7 @@ function New-Btn {
     param([string]$Text, [hashtable]$Spec, [switch]$Primary)
     $b = New-Object Windows.Controls.Button
     $b.Content = $Text
+    [Windows.Automation.AutomationProperties]::SetName($b,$Text)
     $b.Style = $Script:Window.FindResource($(if ($Primary) { 'BtnPrimary' } else { 'Btn' }))
     $b.Tag = $Spec
     $b.Margin = '8,4,0,4'
@@ -578,21 +575,20 @@ function New-Btn {
 function New-Card {
     param([string]$Title, [string]$Sub = '', [string]$TagText = '', [string]$TagKind = 'n', [string]$Margin = '0,0,0,20')
     $card = New-Object Windows.Controls.Border
-    $card.Background = (Br '#0E1013')
-    $card.BorderBrush = (Br '#1D2026')
+    $card.Background = (Br '#101E2D')
+    $card.BorderBrush = (Br '#293F54')
     $card.BorderThickness = 1
     $card.CornerRadius = 14
     $card.Padding = 22
     $card.Margin = $Margin
     $stack = New-Object Windows.Controls.StackPanel
     $card.Child = $stack
-    $head = New-Object Windows.Controls.StackPanel
-    $head.Orientation = 'Horizontal'
-    [void]$head.Children.Add((New-Text $Title 16 '#ECEDEF' 'SemiBold'))
+    $head = New-Object Windows.Controls.WrapPanel
+    [void]$head.Children.Add((New-Text $Title 17 '#ECEDEF' 'SemiBold' -Wrap))
     if ($TagText) { [void]$head.Children.Add((New-Tag $TagText $TagKind)) }
     [void]$stack.Children.Add($head)
     if ($Sub) {
-        $s = New-Text $Sub 13 '#9298A3' 'Normal' -Wrap
+        $s = New-Text $Sub 13 '#B3C2D3' 'Normal' -Wrap
         $s.Margin = '0,4,0,0'
         [void]$stack.Children.Add($s)
     }
@@ -619,7 +615,7 @@ function Add-Row {
     [void]$line.Children.Add((New-Text $Title 14 '#ECEDEF' 'Medium'))
     if ($TagText) { [void]$line.Children.Add((New-Tag $TagText $TagKind)) }
     [void]$left.Children.Add($line)
-    if ($Desc) { [void]$left.Children.Add((New-Text $Desc 13 '#9298A3' 'Normal' -Wrap)) }
+    if ($Desc) { [void]$left.Children.Add((New-Text $Desc 13 '#B3C2D3' 'Normal' -Wrap)) }
     [Windows.Controls.Grid]::SetColumn($left, 0)
     [void]$g.Children.Add($left)
     $right = New-Object Windows.Controls.StackPanel
@@ -738,7 +734,7 @@ function New-Page {
     $sv.Content = $sp
     $h = New-Text $Title 25 '#ECEDEF' 'SemiBold'
     [void]$sp.Children.Add($h)
-    $s = New-Text $Sub 14 '#9298A3' 'Normal' -Wrap
+    $s = New-Text $Sub 14 '#B3C2D3' 'Normal' -Wrap
     $s.Margin = '0,4,0,24'
     [void]$sp.Children.Add($s)
     [void]$Script:PageHost.Children.Add($sv)
@@ -837,8 +833,8 @@ function Show-Page {
 # ---------------------------------------------------------------- Console
 $Script:ColorMap = @{
     'Green' = '#62D98B'; 'DarkGreen' = '#62D98B'; 'Yellow' = '#F5B94A'; 'DarkYellow' = '#F5B94A'
-    'Red' = '#FF7B7B'; 'DarkRed' = '#FF7B7B'; 'Cyan' = '#5AD1FF'; 'DarkCyan' = '#5AD1FF'
-    'DarkGray' = '#7A808B'; 'Gray' = '#9298A3'; 'Magenta' = '#C792EA'; 'DarkMagenta' = '#C792EA'
+    'Red' = '#FF7B7B'; 'DarkRed' = '#FF7B7B'; 'Cyan' = '#63E6D1'; 'DarkCyan' = '#63E6D1'
+    'DarkGray' = '#7A808B'; 'Gray' = '#B3C2D3'; 'Magenta' = '#C792EA'; 'DarkMagenta' = '#C792EA'
     'White' = '#ECEDEF'; 'Blue' = '#6EA8FF'; 'DarkBlue' = '#6EA8FF'
 }
 $Script:RecentLines = New-Object System.Collections.ArrayList
@@ -881,7 +877,7 @@ function Show-PromptDialog {
     $w.WindowStartupLocation = 'CenterOwner'
     $w.ResizeMode = 'NoResize'
     $w.ShowInTaskbar = $false
-    $w.Background = (Br '#0E1013')
+    $w.Background = (Br '#101E2D')
     $w.Foreground = (Br '#ECEDEF')
     $w.FontFamily = New-Object Windows.Media.FontFamily 'Segoe UI'
     $w.Tag = ''
@@ -897,7 +893,7 @@ function Show-PromptDialog {
     }
     $useButtons = ($opts.Count -ge 2)
     if ($Context -and -not $useButtons) {
-        $ctx = New-Text $Context 12 '#9298A3' 'Normal' -Wrap -Font 'Consolas'
+        $ctx = New-Text $Context 12 '#B3C2D3' 'Normal' -Wrap -Font 'Consolas'
         $sv = New-Object Windows.Controls.ScrollViewer
         $sv.MaxHeight = 230
         $sv.VerticalScrollBarVisibility = 'Auto'
@@ -925,8 +921,8 @@ function Show-PromptDialog {
         }
     } elseif ($Kind -eq 'text' -or $Kind -eq 'strong') {
         $tb = New-Object Windows.Controls.TextBox
-        $tb.Background = (Br '#14181E'); $tb.Foreground = (Br '#ECEDEF'); $tb.CaretBrush = (Br '#ECEDEF')
-        $tb.BorderBrush = (Br '#2A2E36'); $tb.Padding = '10,8'; $tb.FontSize = 14; $tb.Margin = '0,0,0,14'
+        $tb.Background = (Br '#20374B'); $tb.Foreground = (Br '#ECEDEF'); $tb.CaretBrush = (Br '#ECEDEF')
+        $tb.BorderBrush = (Br '#40566C'); $tb.Padding = '10,8'; $tb.FontSize = 14; $tb.Margin = '0,0,0,14'
         if ($Kind -eq 'strong') {
             $hint = New-Text 'Action sensible : tapez OUI en majuscules pour confirmer.' 12 '#F5B94A' 'Normal' -Wrap
             $hint.Margin = '0,0,0,8'
@@ -1012,7 +1008,7 @@ function Invoke-Spec {
     $conf = [string]$Spec.Confirm
     if ($Spec.ConfirmFn) { $conf = [string](& $Spec.ConfirmFn) }
     if ($conf) {
-        $r = [Windows.MessageBox]::Show($Script:Window, $conf, 'BJMPC Toolbox', 'YesNo', 'Question')
+        $r = [Windows.MessageBox]::Show($Script:Window, $conf, 'BJMPC Toolbox', 'YesNo', 'Question', 'No')
         if ($r -ne 'Yes') { return }
     }
     $engine = if ($Spec.Engine) { [string]$Spec.Engine } else { 'none' }
@@ -1080,7 +1076,6 @@ function Update-Ui {
     # Surveillance en direct : nouveaux constats envoyés par le fil de surveillance
     $ev = $null; $m = 0
     while ($m -lt 40 -and $Script:Sync.EvtQueue.TryDequeue([ref]$ev)) { $m++; try { Add-LiveEvent $ev } catch { Write-Crash ("Surveillance : " + $_.Exception.ToString()) } }
-    if ($Script:Evt.AutoPending.Count -gt 0 -and -not $Script:Run) { Start-EventAutoFix }
     if ($Script:EvtWatch -and $Script:EvtWatch.Handle.IsCompleted) { Stop-EventWatch; Add-Console '  [!]   La surveillance en direct s''est arrêtée. Relancez-la depuis Réparer > Réparation automatique.' 'Yellow' }
 }
 
@@ -1247,13 +1242,13 @@ $Script:IdLabels = [ordered]@{ Device = 'Appareil'; Board = 'Carte mère et BIOS
 function Add-Tile {
     param($Parent, [string]$Key, [string]$Label, [string]$Margin)
     $b = New-Object Windows.Controls.Border
-    $b.Background = (Br '#0E1013'); $b.BorderBrush = (Br '#1D2026'); $b.BorderThickness = 1; $b.CornerRadius = 14; $b.Padding = 16
+    $b.Background = (Br '#101E2D'); $b.BorderBrush = (Br '#293F54'); $b.BorderThickness = 1; $b.CornerRadius = 14; $b.Padding = 16
     $b.Margin = $Margin
     $sp = New-Object Windows.Controls.StackPanel
-    [void]$sp.Children.Add((New-Text $Label.ToUpper() 12 '#9298A3'))
+    [void]$sp.Children.Add((New-Text $Label.ToUpper() 12 '#B3C2D3'))
     $v = New-Text '…' 15 '#ECEDEF' 'Medium' -Wrap
     $v.Margin = '0,6,0,0'
-    $s = New-Text '' 12.5 '#9298A3' 'Normal' -Wrap
+    $s = New-Text '' 12.5 '#B3C2D3' 'Normal' -Wrap
     $s.Margin = '0,3,0,0'
     [void]$sp.Children.Add($v); [void]$sp.Children.Add($s)
     $b.Child = $sp
@@ -1315,8 +1310,134 @@ function Refresh-Health {
 }
 
 
+# Chaque demande est résolue localement. Seules les commandes constantes du catalogue partent au moteur.
+$Script:Routes = @(
+    @{ Title='Son'; Match='\b(son|audio|casque|enceintes?|haut.parleurs?|micro)\b'; Page='care'; Service='Audiosrv'; Impact='Le son des applications ouvertes peut reprendre. Réduisez le volume au préalable.' }
+    @{ Title='Impression'; Match='imprim|impress|spouleur'; Page='printers'; Service='Spooler'; Impact='Les documents en attente peuvent être imprimés immédiatement. Vérifiez le destinataire et la confidentialité.' }
+    @{ Title='Recherche'; Match='recherch|indexation|search'; Page='maint'; Service='WSearch'; Impact='L''indexation peut reprendre et solliciter le disque.' }
+    @{ Title='Internet'; Match='internet|wi.fi|wifi|connexion|réseau|reseau|dns|ethernet'; Page='care'; Hint='Testez la connexion et le DNS avant de modifier les cartes réseau.' }
+    @{ Title='PC lent'; Match='lent|rame|plantage|crash|écran bleu'; Page='events'; Hint='Comparez les heures des incidents avec les erreurs relevées par Windows.' }
+    @{ Title='Sauvegarde'; Match='sauveg|copier|backup'; Page='files'; Hint='Vérifiez le disque de destination et la date du dernier succès avant une intervention.' }
+    @{ Title='Stockage'; Match='place|espace|stockage|disque|ssd|nvme'; Page='sys'; Hint='Consultez la santé du disque avant tout nettoyage. Sauvegardez en cas de doute.' }
+    @{ Title='Windows Update'; Match='mise[s]? à jour|update|dism|sfc'; Page='maint'; Hint='Examinez le code erreur et commencez par le contrôle de l''image Windows.' }
+    @{ Title='Pilotes'; Match='pilote|driver|périphérique'; Page='drivers'; Hint='Analysez les pilotes et sauvegardez avant de changer une version.' }
+    @{ Title='Restauration'; Match='restaur|annul|retour arrière'; Page='journal'; Hint='Vérifiez les modifications enregistrées et les points de restauration disponibles.' }
+)
+function Find-GuideRoute {
+    param([string]$Query)
+    foreach ($route in $Script:Routes) { if ($Query -match $route.Match) { $route } }
+}
+function Reset-Guide {
+    $Script:Guide.Request = $null
+    $Script:Guide.Apply.Visibility = 'Collapsed'
+    $Script:Guide.Open.Visibility = 'Collapsed'
+    $Script:Guide.Note.Text = 'Exemples  ·  Plus de son, imprimante bloquée, PC lent, manque de place…'
+}
+function Show-GuideResult {
+    param($Result)
+    $g = $Script:Guide
+    $q = $g.Request
+    if (-not $q) { return }
+    $g.Apply.Visibility = 'Collapsed'
+    if ($Script:Sync.Cancel -or $Script:RunFlags.Fail -or -not $Result -or $Result.Name -ne $q.Route.Service) {
+        $g.Note.Text = 'État non confirmé. Consultez le journal puis refaites le diagnostic.'
+    } elseif ($Result.Started) {
+        $g.Note.Text = 'Service en marche après intervention. Reproduisez le test initial pour confirmer la résolution.'
+    } elseif ($Result.Eligible) {
+        $g.Note.Text = "$($Result.Name) est arrêté malgré un démarrage automatique. " + $q.Route.Impact
+        $q.Ready = $true
+        $g.Apply.Visibility = 'Visible'
+    } elseif ($Result.State -eq 'Running') {
+        $g.Note.Text = "$($Result.Name) fonctionne déjà. Aucune modification. Poursuivez avec les outils de diagnostic."
+    } else {
+        $g.Note.Text = "$($Result.Name) · $($Result.State) / $($Result.Mode). Démarrage non proposé. Vérifiez la stratégie du poste."
+    }
+}
+function Start-Guide {
+    param($Route, [switch]$Apply)
+    $g = $Script:Guide
+    if ($Script:Run) { return }
+    if ($Apply) {
+        if (-not $g.Request.Ready -or $env:BJMPC_SELFTEST) { return }
+        $Route = $g.Request.Route
+        $question = "Démarrer le service $($Route.Service) sans modifier sa configuration ? " + $Route.Impact
+        if ([Windows.MessageBox]::Show($Script:Window,$question,'Confirmation de dépannage','YesNo','Warning','No') -ne 'Yes') { return }
+        if ($Script:Run) { return }
+    }
+    Reset-Guide
+    $g.Request = @{Route=$Route; Ready=$false}
+    $g.Open.Visibility = 'Visible'
+    $g.Open.Content = "Ouvrir les outils · $($Route.Title)"
+    if (-not $Route.Service) { $g.Note.Text = $Route.Hint; return }
+    $code = switch ($Route.Service) {
+        'Audiosrv' { 'Invoke-GuidedService -Name Audiosrv' }
+        'Spooler'  { 'Invoke-GuidedService -Name Spooler' }
+        'WSearch'  { 'Invoke-GuidedService -Name WSearch' }
+        default { throw 'Service inconnu' }
+    }
+    $title = 'Diagnostic'
+    if ($Apply) { $code += ' -Apply'; $title = 'Démarrage et vérification' }
+    $g.Note.Text = "$title en cours…"
+    Start-Run -Engine 'maint' -Code $code -Title "$title · $($Route.Title)" -OnDone { param($r) Show-GuideResult $r }
+    if (-not $Script:Run) { $g.Note.Text = 'Moteur indisponible.' }
+}
+function Search-Guide {
+    Reset-Guide
+    $found = @(Find-GuideRoute $Script:Guide.Input.Text)
+    if ($found.Count -eq 1) { Start-Guide $found[0]; return }
+    if ($found.Count) { $Script:Guide.Note.Text = 'Précisez un seul besoin parmi ces résultats · ' + ($found.Title -join ', ') }
+    else { $Script:Guide.Note.Text = 'Besoin non reconnu. Choisissez un thème ci-dessous ou ouvrez l''assistant IA.' }
+}
+function Add-Guide {
+    param($Panel)
+    $card = New-Card 'Quel problème rencontrez-vous ?' 'Décrivez un symptôme ou choisissez un thème. Une réparation nécessite toujours votre accord dans ce guide.' 'Guide local' 'g'
+    $card.Card.Background = Br '#102B37'
+    $card.Card.BorderBrush = Br '#307477'
+    $line = New-Object Windows.Controls.DockPanel
+    $line.Margin = '0,14,0,6'
+    $go = New-Btn 'Me guider' @{Fn={ Search-Guide }} -Primary
+    [Windows.Controls.DockPanel]::SetDock($go,'Right')
+    [void]$line.Children.Add($go)
+    $box = New-Object Windows.Controls.TextBox
+    $box.MaxLength=180; $box.Padding='12,7'; $box.Margin='0,4'; $box.FontSize=16
+    $box.Foreground=Br '#F1F7FA'; $box.Background=Br '#091622'; $box.CaretBrush=Br '#F1F7FA'
+    $box.VerticalContentAlignment='Center'
+    [Windows.Automation.AutomationProperties]::SetName($box,'Décrire un symptôme puis appuyer sur Entrée')
+    [void]$line.Children.Add($box)
+    [void]$card.Body.Children.Add($line)
+    $note = New-Text '' 14 '#D3E5ED' 'Normal' -Wrap
+    $note.Margin='0,4,0,10'
+    [void]$card.Body.Children.Add($note)
+    $actions = New-Object Windows.Controls.WrapPanel
+    $actions.Margin='-8,0,0,6'
+    $apply = New-Btn 'Démarrer le service…' @{Fn={ Start-Guide -Apply }} -Primary
+    $open = New-Btn 'Ouvrir les outils' @{Fn={ Open-Page $Script:Guide.Request.Route.Page }}
+    [void]$actions.Children.Add($apply); [void]$actions.Children.Add($open)
+    [void]$card.Body.Children.Add($actions)
+    $choices = New-Object Windows.Controls.WrapPanel
+    $choices.Margin='-8,0,0,0'
+    foreach ($route in $Script:Routes) {
+        $b = New-Btn $route.Title @{Route=$route; Fn={param($spec) Start-Guide $spec.Route}}
+        [void]$choices.Children.Add($b)
+    }
+    [void]$choices.Children.Add((New-Btn 'Assistant IA' @{Fn={ Open-Page 'ai' }}))
+    [void]$card.Body.Children.Add($choices)
+    [void]$Panel.Children.Add($card.Card)
+    $Script:Guide = @{Input=$box; Note=$note; Apply=$apply; Open=$open}
+    Reset-Guide
+    $box.Add_TextChanged({ Reset-Guide })
+    $box.Add_KeyDown({param($sender,$eventArgs) if ($eventArgs.Key -eq 'Return') { $eventArgs.Handled=$true; Search-Guide }})
+    $Script:Window.Add_PreviewKeyDown({
+        param($sender,$eventArgs)
+        if ($eventArgs.Key -eq 'K' -and [Windows.Input.Keyboard]::Modifiers -eq 'Control') {
+            Open-Page 'dash'; [void]$Script:Guide.Input.Focus(); $Script:Guide.Input.SelectAll(); $eventArgs.Handled=$true
+        }
+    })
+}
+
 function Build-Dashboard {
-    $p = New-Page 'dash' 'Accueil' 'Fiche d''identité de ce PC et mises à jour de la Toolbox. Les réglages et réparations se trouvent dans les autres sections.'
+    $p = New-Page 'dash' 'Accueil' 'Diagnostic guidé  ·  Ctrl + K pour décrire un problème. Les outils avancés restent accessibles dans le menu.'
+    Add-Guide $p
     $idc = New-Card 'Identité de l''appareil' 'Fabricant, modèle, numéro de série, carte mère, Windows et matériel : de quoi remplir une fiche client. Lecture seule.' 'Lecture seule' 'g'
     $ib = New-Object Windows.Controls.WrapPanel
     $ib.Margin = '-8,10,0,0'
@@ -1344,7 +1465,7 @@ function Build-Dashboard {
     $chk.CodeFn = { 'Get-ToolboxUpdate -Current ' + (ConvertTo-PsLiteral ([string]$Script:AppVersion)) }
     $chk.OnDone = { param($r) try { if ($r.Error) { $Script:UpdNote.Text = 'Vérification impossible (Internet ?) : ' + [string]$r.Error } elseif ($r.Newer) { $Script:UpdNote.Text = ('Version {0} disponible (en place : {1}).' -f $r.Latest, $r.Current) } else { $Script:UpdNote.Text = ('À jour ({0}).' -f $r.Current) } } catch {} }
     Add-Row $upc.Body 'Version' 'Lecture du script de référence sur GitHub au clic.' '' 'n' @((New-Btn 'Vérifier' $chk))
-    $Script:UpdNote = New-Text '' 13 '#5AD1FF' 'Normal' -Wrap
+    $Script:UpdNote = New-Text '' 13 '#63E6D1' 'Normal' -Wrap
     [void]$upc.Body.Children.Add($Script:UpdNote)
     [void]$p.Children.Add($upc.Card)
 }
@@ -1406,15 +1527,15 @@ function Build-Maintenance {
     [void]$p.Children.Add($seq.Card)
 
     $rst = New-Card 'Réinitialisations' 'Quand un composant de Windows ne répond plus. Créez d''abord un point de restauration (Fichiers et restauration > Journal et points de restauration).'
-    Add-Row $rst.Body 'Services Windows' 'Remet les services essentiels à leur démarrage par défaut.' '' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Services' 'Services Windows')))
-    Add-Row $rst.Body 'Réseau' 'DNS, Winsock, TCP/IP, ARP.' 'Coupe la connexion' 'w' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Network' 'Réseau' @{} 'La connexion Internet sera coupée brièvement. Continuer ?')))
-    Add-Row $rst.Body 'Windows Update' 'Dossiers renommés en .bak, DLL ré-enregistrées.' 'Redémarrage' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-WindowsUpdate' 'Windows Update')))
+    Add-Row $rst.Body 'Services Windows' 'Remet les services essentiels à leur démarrage par défaut.' '' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Services' 'Services Windows' @{} 'Les démarrages spécifiques au poste peuvent être remplacés. Continuer ?')))
+    Add-Row $rst.Body 'Réseau' 'Winsock et TCP/IP. À réserver au dernier recours.' 'Coupe la connexion' 'w' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Network' 'Réseau' @{} '')))
+    Add-Row $rst.Body 'Windows Update' 'Caches renommés et conservés. Transferts BITS préservés.' 'Redémarrage' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-WindowsUpdate' 'Windows Update' @{} 'Fermez les installations en cours. Arrêter les services et renommer les caches de mise à jour ?')))
     Add-Row $rst.Body 'Options graphiques' 'Préférences GPU, caches de shaders, DPI, pilote d''affichage.' 'L''écran clignote' 'w' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Graphics' 'Options graphiques')))
     Add-Row $rst.Body 'Caches icônes, miniatures, polices' 'L''explorateur est relancé automatiquement.' '' 'n' @((New-Btn 'Vider' (New-Spec 'maint' 'Clear-ShellCaches' 'Caches')))
     Add-Row $rst.Body 'Microsoft Store' 'wsreset puis ré-enregistrement du Store.' '' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Store' 'Microsoft Store')))
     Add-Row $rst.Body 'Applications Windows' 'Ré-enregistre toutes les applications intégrées.' 'Opération longue' 'n' @((New-Btn 'Ré-enregistrer' (New-Spec 'maint' 'Register-AllApps' 'Applications Windows' @{} 'Opération longue. Continuer ?')))
     Add-Row $rst.Body 'Windows Search' 'L''index est reconstruit en arrière-plan.' '' 'n' @((New-Btn 'Reconstruire' (New-Spec 'maint' 'Reset-Search' 'Windows Search')))
-    Add-Row $rst.Body 'Modes d''alimentation' 'Restaure les plans par défaut de Windows.' '' 'n' @((New-Btn 'Restaurer' (New-Spec 'maint' 'Reset-PowerPlan' 'Modes d''alimentation')))
+    Add-Row $rst.Body 'Modes d''alimentation' 'Restaure les plans par défaut de Windows.' '' 'n' @((New-Btn 'Restaurer' (New-Spec 'maint' 'Reset-PowerPlan' 'Modes d''alimentation' @{} 'Les plans personnalisés peuvent être supprimés. Continuer ?')))
     [void]$p.Children.Add($rst.Card)
 
     $wss = New-Card 'Windows Search et SysMain disparus' 'Certains « optimiseurs » et Windows allégés désactivent ou suppriment ces services : recherche lente ou vide dans le menu Démarrage et l''Explorateur, applications plus lentes à s''ouvrir. Le diagnostic dit ce qui manque ; la réparation remet la fonctionnalité Windows, récupère le fichier par SFC si besoin, recrée le service avec sa configuration d''origine de Windows 11 et vérifie qu''il démarre. Un point de restauration est créé avant.' 'Point de restauration' 'n'
@@ -1432,7 +1553,7 @@ function Build-Maintenance {
     [void]$hb.Children.Add((New-Btn 'Faire le bilan' @{ Fn = { Refresh-Health } } -Primary))
     [void]$hb.Children.Add((New-Btn 'État détaillé des réglages' (New-Spec 'opt' 'Show-State' 'État des optimisations')))
     [void]$hc.Body.Children.Add($hb)
-    $Script:HealthNote = New-Text 'Cliquez sur « Faire le bilan ».' 13 '#9298A3' 'Normal' -Wrap
+    $Script:HealthNote = New-Text 'Cliquez sur « Faire le bilan ».' 13 '#B3C2D3' 'Normal' -Wrap
     $Script:HealthNote.Margin = '0,8,0,0'
     [void]$hc.Body.Children.Add($Script:HealthNote)
     $Script:HealthPanel = New-Object Windows.Controls.StackPanel
@@ -1466,7 +1587,7 @@ function Build-Maintenance {
         return ('Remove-DeadPrinters -Names @(' + ($n -join ',') + ') -Ports @(' + ($o -join ',') + ')')
     }
     $pr.ConfirmFn = { "Retirer {0} imprimante(s) ou port(s) qui ne répondent plus ? Une sauvegarde complète des imprimantes est faite d'abord (restaurable depuis cette carte) ; ce qui répond de nouveau à ce moment-là est conservé." -f @($Script:PrnChecks | Where-Object { $_.IsChecked }).Count }
-    $pr.OnDone = { param($r) $Script:PrnPanel.Children.Clear(); $Script:PrnChecks.Clear(); [void]$Script:PrnPanel.Children.Add((New-Text 'Terminé. Relancez l''analyse pour actualiser.' 13 '#9298A3')); try { Refresh-PrinterBackups } catch {} }
+    $pr.OnDone = { param($r) $Script:PrnPanel.Children.Clear(); $Script:PrnChecks.Clear(); [void]$Script:PrnPanel.Children.Add((New-Text 'Terminé. Relancez l''analyse pour actualiser.' 13 '#B3C2D3')); try { Refresh-PrinterBackups } catch {} }
     $pb = New-Object Windows.Controls.WrapPanel
     $pb.Margin = '0,14,0,8'
     $p1 = New-Btn 'Analyser les imprimantes' $ps -Primary; $p1.Margin = '0,4,0,4'
@@ -1515,7 +1636,7 @@ function Build-Maintenance {
     [void]$dc.Body.Children.Add($db)
     $Script:PrnDrvPanel = New-Object Windows.Controls.StackPanel
     [void]$dc.Body.Children.Add($Script:PrnDrvPanel)
-    $dn = New-Text 'Le pilote du fabricant n''est jamais téléchargé par la Toolbox : installez-le depuis le site du constructeur (pilote complet), puis relancez l''analyse.' 12 '#9298A3' 'Normal' -Wrap
+    $dn = New-Text 'Le pilote du fabricant n''est jamais téléchargé par la Toolbox : installez-le depuis le site du constructeur (pilote complet), puis relancez l''analyse.' 12 '#B3C2D3' 'Normal' -Wrap
     $dn.Margin = '0,8,0,0'
     [void]$dc.Body.Children.Add($dn)
     [void]$pd.Children.Add($dc.Card)
@@ -1548,8 +1669,8 @@ function Build-Maintenance {
     [void]$ac.Body.Children.Add($Script:DiscCdBox)
     [void]$ac.Body.Children.Add((New-Text 'Lecteur pour les DVD vidéo' 13 '#C5C9D0' 'Normal'))
     [void]$ac.Body.Children.Add($Script:DiscDvdBox)
-    [void]$ac.Body.Children.Add((New-Text 'Windows 11 n''inclut pas de lecteur de DVD vidéo : Windows Media Player et le Lecteur multimédia ne lisent pas toujours un DVD vidéo (les CD audio, eux, fonctionnent). Pour les DVD, un lecteur tiers comme VLC apparaît dans la liste s''il est installé.' 12 '#9298A3' 'Normal' -Wrap))
-    $Script:DiscNote = New-Text '' 13 '#9298A3' 'Normal' -Wrap
+    [void]$ac.Body.Children.Add((New-Text 'Windows 11 n''inclut pas de lecteur de DVD vidéo : Windows Media Player et le Lecteur multimédia ne lisent pas toujours un DVD vidéo (les CD audio, eux, fonctionnent). Pour les DVD, un lecteur tiers comme VLC apparaît dans la liste s''il est installé.' 12 '#B3C2D3' 'Normal' -Wrap))
+    $Script:DiscNote = New-Text '' 13 '#B3C2D3' 'Normal' -Wrap
     $Script:DiscNote.Margin = '0,8,0,0'
     [void]$ac.Body.Children.Add($Script:DiscNote)
     $abr = New-Object Windows.Controls.WrapPanel
@@ -1581,7 +1702,7 @@ function Build-Gaming {
     [void]$p.Children.Add($hg.Card)
 
     $c = New-Card 'Réglages de jeu de Windows' 'Mode Jeu, capture et bouton Xbox inchangés, jeux fenêtrés optimisés avec fréquence variable. Les options ci-dessous se cochent ou non.'
-    $Script:GamingChecks.Hags = New-Check 'Activer aussi la planification GPU matérielle (HAGS, voir ci-dessus)' $true
+    $Script:GamingChecks.Hags = New-Check 'Activer aussi la planification GPU matérielle (HAGS, voir ci-dessus)' $false
     $Script:GamingChecks.Mouse = New-Check 'Désactiver l''accélération de la souris (précision du pointeur, effet à la prochaine session)' $false
     $Script:GamingChecks.Mpo = New-Check 'Désactiver MPO (Multiplane Overlay) : seulement en cas de scintillement ou de bug d''affichage OLED/VRR (peut rester sans effet sur Windows 11 24H2 et plus récent)' $false
     [void]$c.Body.Children.Add($Script:GamingChecks.Hags)
@@ -1600,7 +1721,7 @@ function Build-Gaming {
 
     $pw = New-Card 'Mode d''alimentation' 'Sur les processeurs récents, « Équilibré » donne déjà pratiquement toute la puissance en jeu : c''est le bon choix pour un portable ou un PC de bureautique. Les autres modes servent surtout aux PC fixes de jeu. L''annulation revient au plan d''origine.'
     Add-Row $pw.Body 'Équilibré' 'Le réglage par défaut de Windows.' 'Recommandé' 'g' @((New-Btn 'Activer' (New-Spec 'opt' 'Set-BuiltinPowerPlan -Mode balanced' 'Plan Équilibré' @{} '' $Script:AfterChange)))
-    Add-Row $pw.Body 'Performances pour PC fixe de jeu (BJMPC Gaming)' 'Copie du plan actif avec le processeur au maximum, PCIe et USB sans économie d''énergie, Wi-Fi en performances maximales. Consomme plus au repos.' 'PC fixe' 'n' @((New-Btn 'Créer et activer' (New-Spec 'opt' 'Optimize-Power' 'Plan d''alimentation' @{} '' $Script:AfterChange)))
+    Add-Row $pw.Body 'Performances pour PC fixe de jeu (BJMPC Gaming)' 'Copie du plan avec boost CPU agressif. Vérifiez températures et consommation. Aucun gain garanti.' 'PC fixe' 'n' @((New-Btn 'Créer et activer' (New-Spec 'opt' 'Optimize-Power' 'Plan d''alimentation' @{} 'Activer un profil processeur plus énergivore sur secteur ?' $Script:AfterChange)))
     Add-Row $pw.Body 'Plans intégrés de Windows' '« Performances optimales » est créé s''il n''existe pas.' '' 'n' @(
         (New-Btn 'Hautes performances' (New-Spec 'opt' 'Set-BuiltinPowerPlan -Mode high' 'Plan Hautes performances' @{} '' $Script:AfterChange)),
         (New-Btn 'Performances optimales' (New-Spec 'opt' 'Set-BuiltinPowerPlan -Mode ultimate' 'Plan Performances optimales' @{} '' $Script:AfterChange)))
@@ -1609,7 +1730,7 @@ function Build-Gaming {
     [void](New-TweakCard $p 'Barre de jeu et capture' 'Le profil de jeu conserve vos préférences de capture. Cette option applique la désactivation complète (stratégie) pour tous les comptes.')
     # ---- NVIDIA : écritures sur le SSD et services en arrière-plan
     $nv = New-Card 'NVIDIA : services en arrière-plan et écritures sur le SSD' 'Les pilotes 621.14 et 621.24 font réécrire en continu un journal par « NVIDIA Display Container LS » (jusqu''à 30 Go par heure sur le SSD). Correctif ciblé : seul le greffon fautif est coupé, le Panneau de configuration et NVIDIA App continuent de marcher. Mode à la demande : plus aucun service NVIDIA ne tourne en arrière-plan ; ils sont lancés quand vous ouvrez l''application. Les réglages appliqués (G-SYNC, couleurs, profils de jeux) restent actifs. Tout s''annule.' 'Annulable' 'g'
-    $Script:NvNote = New-Text 'Cliquez sur « Analyser » : services, version du pilote et écritures réelles mesurées pendant 20 secondes.' 13 '#9298A3' 'Normal' -Wrap
+    $Script:NvNote = New-Text 'Cliquez sur « Analyser » : services, version du pilote et écritures réelles mesurées pendant 20 secondes.' 13 '#B3C2D3' 'Normal' -Wrap
     $Script:NvNote.Margin = '0,8,0,4'
     [void]$nv.Body.Children.Add($Script:NvNote)
     $nb1 = New-Object Windows.Controls.WrapPanel
@@ -1641,7 +1762,7 @@ function Build-Network {
     $c = New-Card 'Cartes réseau' 'Pour un Wi-Fi ou un Ethernet qui décroche ou se met en veille : Windows ne peut plus éteindre la carte, les modes Wi-Fi 6/7 sont activés, les économies d''énergie du pilote (U-APSD, MIMO, Ethernet vert) sont coupées. Les cartes redémarrent : la connexion est coupée quelques secondes.'
     $Script:NetChecks.Single = New-Check 'Le Wi-Fi passe par un seul routeur ou point d''accès (pas de réseau maillé) : réduit les recherches d''un autre point d''accès' $false
     [void]$c.Body.Children.Add($Script:NetChecks.Single)
-    $ns = New-Spec 'opt' 'Optimize-Network' 'Réseau' @{} '' $Script:AfterChange
+    $ns = New-Spec 'opt' 'Optimize-Network' 'Réseau' @{} 'Les cartes vont redémarrer. Une session distante sera coupée. Appliquer les changements ?' $Script:AfterChange
     $ns.AutoFn = { @{ 'UN SEUL routeur' = $(if ($Script:NetChecks.Single.IsChecked) { 'yes' } else { 'no' }); 'cartes réseau vont redémarrer' = 'yes' } }
     $nb = New-Btn 'Régler les cartes réseau' $ns -Primary
     $nb.HorizontalAlignment = 'Left'; $nb.Margin = '0,14,0,0'
@@ -1674,7 +1795,7 @@ function Build-Network {
     Add-Row $o.Body 'Google' '8.8.8.8 · très rapide, mais Google voit vos requêtes' '' 'n' @((New-Btn 'Appliquer' (& $mkDns 'google' 'DNS Google')))
     Add-Row $o.Body 'OpenDNS' '208.67.222.222 · filtrage de base (Cisco)' '' 'n' @((New-Btn 'Appliquer' (& $mkDns 'opendns' 'DNS OpenDNS')))
     [void]$p.Children.Add($o.Card)
-    $t = New-Text 'Contrôle : Paramètres > Réseau et Internet > votre connexion > Propriétés : les serveurs DNS doivent indiquer « Chiffré ». Tests de latence et de perte : Réparer > Dépannage et diagnostic.' 13 '#9298A3' 'Normal' -Wrap
+    $t = New-Text 'Contrôle : Paramètres > Réseau et Internet > votre connexion > Propriétés : les serveurs DNS doivent indiquer « Chiffré ». Tests de latence et de perte : Réparer > Dépannage et diagnostic.' 13 '#B3C2D3' 'Normal' -Wrap
     [void]$p.Children.Add($t)
 }
 
@@ -1695,10 +1816,10 @@ function Show-StorageReport {
         [void]$Script:StorPanel.Children.Add((New-Text $line 13 $(if ($ok) { '#C5C9D0' } else { '#FF8A80' }) 'Normal' -Wrap))
     }
     $vols = @($Res.Volumes | ForEach-Object { "{0}: {1} {2} Go ({3} % libre)" -f $_.Letter, $_.Fs, $_.SizeGB, $_.FreePct })
-    if ($vols.Count) { $t = New-Text ('Volumes : ' + ($vols -join ' · ')) 12 '#9298A3' 'Normal' -Wrap; $t.Margin = '0,6,0,0'; [void]$Script:StorPanel.Children.Add($t) }
+    if ($vols.Count) { $t = New-Text ('Volumes : ' + ($vols -join ' · ')) 12 '#B3C2D3' 'Normal' -Wrap; $t.Margin = '0,6,0,0'; [void]$Script:StorPanel.Children.Add($t) }
     $trim = $(if ($Res.Trim -eq $true) { 'actif' } elseif ($Res.Trim -eq $false) { 'COUPÉ' } else { 'inconnu' })
     $task = $(if ($Res.Task -eq $true) { 'active' } elseif ($Res.Task -eq $false) { 'DÉSACTIVÉE' } else { 'inconnue' })
-    $t = New-Text ("TRIM : {0} · optimisation planifiée des lecteurs : {1}" -f $trim, $task) 12 '#9298A3' 'Normal' -Wrap; $t.Margin = '0,2,0,0'
+    $t = New-Text ("TRIM : {0} · optimisation planifiée des lecteurs : {1}" -f $trim, $task) 12 '#B3C2D3' 'Normal' -Wrap; $t.Margin = '0,2,0,0'
     [void]$Script:StorPanel.Children.Add($t)
     if ($Res.Nvme) { Show-NvmeInfo $Res.Nvme }
     $notes = @($Res.Notes)
@@ -1733,7 +1854,7 @@ function Build-System {
     [void]$p.Children.Add($a.Card)
 
     $c = New-Card 'Entretien' 'Rétablit le TRIM s''il a été coupé (NTFS et ReFS) et réactive l''optimisation planifiée de Windows si elle a été désactivée. Rien d''autre n''est modifié.'
-    $Script:SysChecks.Retrim = New-Check 'Optimiser maintenant chaque lecteur interne avec la bonne méthode (TRIM pour un SSD, défragmentation pour un disque dur, jamais l''inverse)' $true
+    $Script:SysChecks.Retrim = New-Check 'Optimiser maintenant chaque lecteur interne avec la bonne méthode (TRIM pour un SSD, défragmentation pour un disque dur, jamais l''inverse)' $false
     [void]$c.Body.Children.Add($Script:SysChecks.Retrim)
     $spec = New-Spec 'opt' 'Invoke-StorageMaintenance' 'Entretien du stockage' @{} '' $Script:AfterChange
     $spec.CodeFn = { 'Invoke-StorageMaintenance' + $(if ($Script:SysChecks.Retrim.IsChecked) { ' -OptimizeNow' } else { '' }) }
@@ -1742,16 +1863,15 @@ function Build-System {
     [void]$c.Body.Children.Add($b)
     [void]$p.Children.Add($c.Card)
 
-    $w = New-Card 'Économies d''énergie du stockage' 'Sur secteur seulement, dans le mode d''alimentation actif : la batterie d''un portable n''est pas touchée. Utile contre les déconnexions USB, les micro-coupures et les temps de réveil des disques. Consommation un peu plus élevée en contrepartie.' 'Facultatif' 'n'
-    Add-Row $w.Body 'USB' 'Plus de mise en veille des ports USB ni de la liaison USB 3 : corrige clés, disques et périphériques qui se déconnectent.' '' 'n' @((New-Btn 'Appliquer' (New-Spec 'opt' 'Set-StoragePower -Kind usb' 'Stockage : USB sans mise en veille' @{} '' $Script:AfterChange)))
-    Add-Row $w.Body 'NVMe et PCI Express' 'Liaison PCI Express toujours active (ASPM coupé) : supprime les micro-latences de réveil des SSD NVMe.' '' 'n' @((New-Btn 'Appliquer' (New-Spec 'opt' 'Set-StoragePower -Kind pcie' 'Stockage : liaison PCI Express active' @{} '' $Script:AfterChange)))
-    Add-Row $w.Body 'SSD et disques SATA' 'Liaison SATA toujours active (HIPM/DIPM coupés) : supprime les saccades au réveil du lien. Sans effet s''il n''y a pas de disque SATA.' '' 'n' @((New-Btn 'Appliquer' (New-Spec 'opt' 'Set-StoragePower -Kind sata' 'Stockage : liaison SATA active' @{} '' $Script:AfterChange)))
+    $w = New-Card 'Économies d''énergie du stockage' 'Sur secteur seulement, dans le mode d''alimentation actif : la batterie d''un portable n''est pas touchée. Essais ciblés uniquement. Mesurez avant et après puis revenez au réglage initial en absence de bénéfice.' 'Facultatif' 'n'
+    Add-Row $w.Body 'NVMe et PCI Express' 'Liaison PCI Express toujours active (ASPM coupé) : peut réduire les délais de réveil des SSD NVMe.' '' 'n' @((New-Btn 'Appliquer' (New-Spec 'opt' 'Set-StoragePower -Kind pcie' 'Stockage : liaison PCI Express active' @{} '' $Script:AfterChange)))
+    Add-Row $w.Body 'SSD et disques SATA' 'Liaison SATA toujours active (HIPM/DIPM coupés) : peut réduire les saccades au réveil du lien. Sans effet s''il n''y a pas de disque SATA.' '' 'n' @((New-Btn 'Appliquer' (New-Spec 'opt' 'Set-StoragePower -Kind sata' 'Stockage : liaison SATA active' @{} '' $Script:AfterChange)))
     Add-Row $w.Body 'Disques durs' 'Les disques à plateaux ne s''arrêtent plus après inactivité : plus d''attente de redémarrage du disque. Sans effet s''il n''y a pas de disque dur.' '' 'n' @((New-Btn 'Appliquer' (New-Spec 'opt' 'Set-StoragePower -Kind hdd' 'Stockage : disques durs toujours prêts' @{} '' $Script:AfterChange)))
     Add-Row $w.Body 'Revenir aux valeurs d''origine' 'Annule tous les réglages de cette page (alimentation, TRIM ReFS, optimisation planifiée).' '' 'n' @((New-Btn 'Revenir' (New-Spec 'opt' 'Restore-StorageSettings' 'Stockage : valeurs d''origine' @{} '' $Script:AfterChange)))
     [void]$p.Children.Add($w.Card)
 
     $n = New-Card 'Pilote NVMe natif de Windows (nvmedisk.sys)' 'Diagnostic uniquement. La bascule et son annulation dédiée sont suspendues.' 'Expert' 'w'
-    $Script:NvmeNote = New-Text 'Cliquez sur « Vérifier » pour afficher la configuration.' 13 '#9298A3' 'Normal' -Wrap
+    $Script:NvmeNote = New-Text 'Cliquez sur « Vérifier » pour afficher la configuration.' 13 '#B3C2D3' 'Normal' -Wrap
     $Script:NvmeNote.Margin = '0,8,0,4'
     [void]$n.Body.Children.Add($Script:NvmeNote)
     $nb = New-Object Windows.Controls.WrapPanel
@@ -1762,7 +1882,7 @@ function Build-System {
 
     # Nettoyage (déplacé depuis Réparer en 3.2)
     $ent = New-Card 'Nettoyage' 'Libérer de la place sans toucher aux fichiers personnels.'
-    Add-Row $ent.Body 'Nettoyage' 'Temporaires et cache Internet. Corbeille et rapports de panne conservés. DISM sur confirmation.' '' 'n' @((New-Btn 'Nettoyer' (New-Spec 'maint' 'Invoke-Cleanup' 'Nettoyage')))
+    Add-Row $ent.Body 'Nettoyage' 'Uniquement les fichiers .tmp de plus de sept jours à la racine du dossier Temp de Windows.' '' 'n' @((New-Btn 'Nettoyer' (New-Spec 'maint' 'Invoke-Cleanup' 'Nettoyage' @{} 'Supprimer définitivement ces fichiers temporaires anciens ?')))
     $wo = New-Check 'Supprimer aussi l''ancienne installation de Windows (Windows.old) : retour à la version précédente impossible ensuite' $false
     $wo.Margin = '0,10,0,0'
     $woSpec = New-Spec 'tools' 'Invoke-DiskCleanup' 'Nettoyage de disque Windows'
@@ -1775,7 +1895,7 @@ function Build-System {
     Add-Row $ent.Body 'Compte résiduel defaultuser0' 'Laissé par certaines installations de Windows. Supprime le compte seulement, jamais de dossier.' '' 'n' @((New-Btn 'Supprimer' (New-Spec 'tools' 'Remove-DefaultUser0' 'Compte defaultuser0' @{} 'Supprimer le compte utilisateur résiduel defaultuser0 ? Cette suppression ne peut pas être annulée par le Journal.')))
     [void]$p.Children.Add($ent.Card)
 
-    $t = New-Text 'Volontairement absent : cache d''écriture forcé, vidage du cache désactivé, mode « meilleures performances » des clés USB et noms courts 8.3 : ces réglages font perdre des données au moindre débranchement ou coupure, ou cassent d''anciens logiciels.' 12.5 '#9298A3' 'Normal' -Wrap
+    $t = New-Text 'Volontairement absent : cache d''écriture forcé, vidage du cache désactivé, mode « meilleures performances » des clés USB et noms courts 8.3 : ces réglages font perdre des données au moindre débranchement ou coupure, ou cassent d''anciens logiciels.' 12.5 '#B3C2D3' 'Normal' -Wrap
     $t.Margin = '0,4,0,0'
     [void]$p.Children.Add($t)
 }
@@ -1850,7 +1970,7 @@ function Show-Monitors {
         $c = New-Card ("{0}  ·  {1} × {2}" -f $m.Name, $m.Width, $m.Height) '' '' 'n' '0,0,0,16'
         if ($m.DiagIn -gt 0) {
             $info = "{0:N1} pouces ({1}) · {2:N0} PPI" -f $m.DiagIn, $m.Source, $m.Ppi
-            $t = New-Text $info 15 '#5AD1FF' 'Medium' -Font 'Consolas'
+            $t = New-Text $info 15 '#63E6D1' 'Medium' -Font 'Consolas'
         } else {
             $t = New-Text 'Taille inconnue (pas d''EDID exploitable) : saisissez la diagonale ci-dessous.' 14 '#F5B94A' 'Normal' -Wrap
         }
@@ -1862,7 +1982,7 @@ function Show-Monitors {
             [void]$c.Body.Children.Add($w)
         }
         $sub = "Échelle actuelle {0} %  ·  recommandée par Windows {1} %  ·  suggestion {2} % (à {3} cm)" -f $m.CurPct, $m.RecPct, $m.Sug, [int]$Script:DistSlider.Value
-        $s = New-Text $sub 13 '#9298A3' 'Normal' -Wrap
+        $s = New-Text $sub 13 '#B3C2D3' 'Normal' -Wrap
         $s.Margin = '0,6,0,10'
         [void]$c.Body.Children.Add($s)
         $wrap = New-Object Windows.Controls.WrapPanel
@@ -1887,7 +2007,7 @@ function Show-Monitors {
         $diag.Children.Add((New-Text 'Diagonale réelle (pouces)' 13 '#C5C9D0')) | Out-Null
         $tb = New-Object Windows.Controls.TextBox
         $tb.Width = 70; $tb.Margin = '12,0,0,0'; $tb.Padding = '8,6'
-        $tb.Background = (Br '#14181E'); $tb.Foreground = (Br '#ECEDEF'); $tb.CaretBrush = (Br '#ECEDEF'); $tb.BorderBrush = (Br '#2A2E36')
+        $tb.Background = (Br '#20374B'); $tb.Foreground = (Br '#ECEDEF'); $tb.CaretBrush = (Br '#ECEDEF'); $tb.BorderBrush = (Br '#40566C')
         $diag.Children.Add($tb) | Out-Null
         $spec2 = @{ Box = $tb; Path = [string]$m.DevicePath; Fn = {
             param($sp)
@@ -1975,7 +2095,7 @@ function Load-Journal {
         }
     } catch {}
     if ($recs.Count -eq 0) {
-        [void]$Script:JournalPanel.Children.Add((New-Text 'Aucune modification enregistrée : il n''y a rien à annuler.' 14 '#9298A3' 'Normal' -Wrap))
+        [void]$Script:JournalPanel.Children.Add((New-Text 'Aucune modification enregistrée : il n''y a rien à annuler.' 14 '#B3C2D3' 'Normal' -Wrap))
         return
     }
     foreach ($g in ($recs | Group-Object Type | Sort-Object Name)) {
@@ -1985,7 +2105,7 @@ function Load-Journal {
         $cb = New-Object Windows.Controls.CheckBox
         $cb.IsChecked = $true; $cb.Tag = [string]$g.Name; $cb.VerticalAlignment = 'Center'; $cb.Margin = '0,0,12,0'
         [void]$row.Children.Add($cb)
-        $cnt = New-Text ("{0} valeur(s)" -f $g.Count) 13 '#9298A3' 'Normal' -Font 'Consolas'
+        $cnt = New-Text ("{0} valeur(s)" -f $g.Count) 13 '#B3C2D3' 'Normal' -Font 'Consolas'
         [Windows.Controls.DockPanel]::SetDock($cnt, 'Right')
         [void]$row.Children.Add($cnt)
         [void]$row.Children.Add((New-Text $label 14 '#ECEDEF' 'Medium'))
@@ -2028,14 +2148,14 @@ function Load-RestorePoints {
         $Script:RestorePanel.Children.Clear()
         $items = @($res | Where-Object { $_ })
         if ($items.Count -eq 0) {
-            [void]$Script:RestorePanel.Children.Add((New-Text 'Aucun point de restauration trouvé (ou la protection du système est désactivée).' 13 '#9298A3' 'Normal' -Wrap))
+            [void]$Script:RestorePanel.Children.Add((New-Text 'Aucun point de restauration trouvé (ou la protection du système est désactivée).' 13 '#B3C2D3' 'Normal' -Wrap))
             return
         }
         foreach ($it in $items) {
             $sp = New-Object Windows.Controls.StackPanel
             $sp.Margin = '0,8,0,0'
             [void]$sp.Children.Add((New-Text ([string]$it.Name) 14 '#ECEDEF' 'Medium'))
-            [void]$sp.Children.Add((New-Text (([datetime]$it.Date).ToString('dd/MM/yyyy HH:mm')) 12 '#9298A3'))
+            [void]$sp.Children.Add((New-Text (([datetime]$it.Date).ToString('dd/MM/yyyy HH:mm')) 12 '#B3C2D3'))
             [void]$Script:RestorePanel.Children.Add($sp)
         }
     }
@@ -2080,7 +2200,7 @@ function Show-DefaultsRows {
             } catch { Add-Console ('  [!]   ' + $_.Exception.Message) 'Yellow' }
         })
         $Script:DefHeaders[[string]$g.Name] = $hc
-        $head = New-TableRow $Script:DefCols @(@{ T = ('{0}  ({1})' -f $first.CatName, $g.Count); C = '#5AD1FF'; W = 'SemiBold' }, '', '') $hc
+        $head = New-TableRow $Script:DefCols @(@{ T = ('{0}  ({1})' -f $first.CatName, $g.Count); C = '#63E6D1'; W = 'SemiBold' }, '', '') $hc
         $head.Margin = '0,10,0,0'
         [void]$Script:DefPanel.Children.Add($head)
         foreach ($r in $g.Group) {
@@ -2105,7 +2225,7 @@ function Build-Registry {
     $rh = New-Text 'Registre' 22 '#ECEDEF' 'SemiBold'
     $rh.Margin = '0,26,0,0'
     [void]$p.Children.Add($rh)
-    $rs = New-Text 'Remettre le registre et les services aux valeurs standard de Windows 11 : utile après un logiciel d''optimisation, un « debloater » ou un réglage oublié. La comparaison ne modifie rien ; le rétablissement s''annule.' 13.5 '#9298A3' 'Normal' -Wrap
+    $rs = New-Text 'Remettre le registre et les services aux valeurs standard de Windows 11 : utile après un logiciel d''optimisation, un « debloater » ou un réglage oublié. La comparaison ne modifie rien ; le rétablissement s''annule.' 13.5 '#B3C2D3' 'Normal' -Wrap
     $rs.Margin = '0,4,0,16'
     [void]$p.Children.Add($rs)
     # ---- Retour aux valeurs par défaut de Windows 11
@@ -2139,7 +2259,7 @@ function Build-Registry {
     [void]$dbar.Children.Add($dNone)
     [void]$dbar.Children.Add((New-Btn 'Annuler le dernier rétablissement' $du))
     [void]$d.Body.Children.Add($dbar)
-    $Script:DefSummary = New-Text 'Cliquez sur « Comparer avec Windows 11 » : la comparaison ne modifie rien.' 13 '#5AD1FF' 'Medium' -Wrap
+    $Script:DefSummary = New-Text 'Cliquez sur « Comparer avec Windows 11 » : la comparaison ne modifie rien.' 13 '#63E6D1' 'Medium' -Wrap
     $Script:DefSummary.Margin = '0,12,0,8'
     [void]$d.Body.Children.Add($Script:DefSummary)
     $dh = New-TableRow $Script:DefCols @('Réglage', 'Valeur par défaut', 'Valeur actuelle') -Header
@@ -2147,7 +2267,7 @@ function Build-Registry {
     [void]$d.Body.Children.Add($dh)
     $Script:DefPanel = New-Object Windows.Controls.StackPanel
     [void]$d.Body.Children.Add((New-ScrollList $Script:DefPanel 420))
-    $dn = New-Text 'Non cochés d''office : « Interface et Explorateur » (choix personnels), « Autres stratégies détectées » (peuvent venir d''un logiciel légitime : survolez la ligne pour voir la clé) et quelques réglages de prise en charge (Bureau à distance, accès invité à un NAS ancien, chemins longs). Les réglages réseau avancés, DNS et plans d''alimentation posés par la Toolbox se défont depuis Fichiers et restauration > Historique.' 12 '#9298A3' 'Normal' -Wrap
+    $dn = New-Text 'Non cochés d''office : « Interface et Explorateur » (choix personnels), « Autres stratégies détectées » (peuvent venir d''un logiciel légitime : survolez la ligne pour voir la clé) et quelques réglages de prise en charge (Bureau à distance, accès invité à un NAS ancien, chemins longs). Les réglages réseau avancés, DNS et plans d''alimentation posés par la Toolbox se défont depuis Fichiers et restauration > Historique.' 12 '#B3C2D3' 'Normal' -Wrap
     $dn.Margin = '0,8,0,0'
     [void]$d.Body.Children.Add($dn)
     [void]$p.Children.Add($d.Card)
@@ -2169,7 +2289,7 @@ function Build-Photos {
     }
     [void]$dc2.Body.Children.Add($dw)
     $Script:DupExtra = New-Object 'System.Collections.Generic.List[string]'
-    $Script:DupExtraText = New-Text 'Autres dossiers : aucun' 12.5 '#9298A3' 'Normal' -Wrap
+    $Script:DupExtraText = New-Text 'Autres dossiers : aucun' 12.5 '#B3C2D3' 'Normal' -Wrap
     [void]$dc2.Body.Children.Add($Script:DupExtraText)
     $dxr = New-Object Windows.Controls.WrapPanel
     $dxr.Margin = '0,4,0,0'
@@ -2221,7 +2341,7 @@ function Build-Photos {
     $Script:DupNote = New-Text '' 13 '#C9A227' 'Normal' -Wrap
     $Script:DupNote.Margin = '0,0,0,8'
     [void]$dc2.Body.Children.Add($Script:DupNote)
-    [void]$dc2.Body.Children.Add((New-Text 'Cochée = mise de côté. Vert = proposée à garder. « Garder celle-ci » coche les autres photos du groupe. Double-clic sur un aperçu : ouvre la photo.' 12 '#9298A3' 'Normal' -Wrap))
+    [void]$dc2.Body.Children.Add((New-Text 'Cochée = mise de côté. Vert = proposée à garder. « Garder celle-ci » coche les autres photos du groupe. Double-clic sur un aperçu : ouvre la photo.' 12 '#B3C2D3' 'Normal' -Wrap))
     $Script:DupNav = New-Object Windows.Controls.WrapPanel
     $Script:DupNav.Margin = '0,10,0,6'; $Script:DupNav.Visibility = 'Collapsed'
     [void]$Script:DupNav.Children.Add((New-Btn '◀ Groupes précédents' @{ Fn = { Show-DupPage ($Script:DupPageIndex - 1) } }))
@@ -2262,7 +2382,7 @@ function Build-History {
     [void]$bar.Children.Add((New-Btn 'Ouvrir les journaux (C:\BJMPC-Logs)' @{ Fn = { try { if (Test-Path -LiteralPath $Script:LogDir) { Start-Process explorer.exe ('"' + $Script:LogDir + '"') } } catch {} } }))
     [void]$c.Body.Children.Add($bar)
     $Script:HistPanel = New-Object Windows.Controls.StackPanel
-    [void]$Script:HistPanel.Children.Add((New-Text 'Lecture de l''historique…' 13 '#9298A3'))
+    [void]$Script:HistPanel.Children.Add((New-Text 'Lecture de l''historique…' 13 '#B3C2D3'))
     [void]$c.Body.Children.Add($Script:HistPanel)
     [void]$p.Children.Add($c.Card)
 }
@@ -2332,8 +2452,6 @@ $Script:Evt = @{
     Rows        = (New-Object 'System.Collections.Generic.List[object]')   # cases à cocher des constats réparables
     Analyzed    = $false
     LiveCount   = 0
-    AutoDone    = @{}                                                       # constats déjà réparés automatiquement dans cette session
-    AutoPending = (New-Object 'System.Collections.Generic.List[object]')
 }
 $Script:EvtWatch = $null
 # Réponses préparées aux deux questions des réparations lourdes : DISM répare, CHKDSK fait l'analyse en ligne.
@@ -2359,13 +2477,12 @@ function New-EventRow {
     $fixable = ([string]$F.Kind -eq 'fix')
     if ($fixable -and -not $Live) {
         $cb = New-Object Windows.Controls.CheckBox
-        # Cochées d'office : les réparations rapides et sans risque. Les lourdes se cochent à la main.
-        $cb.IsChecked = ([string]$F.Status -ne 'fixed' -and [bool]$F.Safe); $cb.Tag = $F; $cb.VerticalAlignment = 'Top'; $cb.Margin = '0,3,0,0'
+        $cb.IsChecked = $false; $cb.Tag = $F; $cb.VerticalAlignment = 'Top'; $cb.Margin = '0,3,0,0'
         [void]$g.Children.Add($cb)
     } else {
         $dot = New-Object Windows.Shapes.Ellipse
         $dot.Width = 8; $dot.Height = 8; $dot.VerticalAlignment = 'Top'; $dot.HorizontalAlignment = 'Left'; $dot.Margin = '4,7,0,0'
-        $dot.Fill = (Br $(switch ([string]$F.Kind) { 'fix' { '#5AD1FF' } 'advice' { if ([int]$F.Sev -ge 3) { '#FF7B7B' } else { '#F5B94A' } } 'noise' { '#4A505B' } default { '#9298A3' } }))
+        $dot.Fill = (Br $(switch ([string]$F.Kind) { 'fix' { '#63E6D1' } 'advice' { if ([int]$F.Sev -ge 3) { '#FF7B7B' } else { '#F5B94A' } } 'noise' { '#4A505B' } default { '#B3C2D3' } }))
         [void]$g.Children.Add($dot)
     }
     $sp = New-Object Windows.Controls.StackPanel
@@ -2373,7 +2490,7 @@ function New-EventRow {
     $head = New-Object Windows.Controls.WrapPanel
     $title = [string]$F.Title
     if ($Live) { $title = ([datetime]$F.Last).ToString('HH:mm:ss') + '   ' + $title }
-    [void]$head.Children.Add((New-Text $title 14 $(if ([string]$F.Kind -eq 'noise') { '#9298A3' } else { '#ECEDEF' }) 'Medium' -Wrap))
+    [void]$head.Children.Add((New-Text $title 14 $(if ([string]$F.Kind -eq 'noise') { '#B3C2D3' } else { '#ECEDEF' }) 'Medium' -Wrap))
     if ([int]$F.Count -gt 1) { [void]$head.Children.Add((New-Tag ("{0} fois" -f $F.Count) 'n')) }
     if ([int]$F.Sev -ge 3) { [void]$head.Children.Add((New-Tag 'Important' 'r')) }
     if ($fixable -and -not $F.Safe -and -not $Live) { [void]$head.Children.Add((New-Tag 'Réparation lourde : à cocher vous-même' 'w')) }
@@ -2383,9 +2500,9 @@ function New-EventRow {
     if (-not $Live) {
         [void]$sp.Children.Add((New-Text ("Dernière fois le {0}   ·   {1}, événement {2}" -f ([datetime]$F.Last).ToString('dd/MM à HH:mm'), $F.Provider, $F.EventId) 12 '#7A808B' 'Normal' -Wrap))
     }
-    if ($F.Why) { [void]$sp.Children.Add((New-Text ([string]$F.Why) 13 '#9298A3' 'Normal' -Wrap)) }
+    if ($F.Why) { [void]$sp.Children.Add((New-Text ([string]$F.Why) 13 '#B3C2D3' 'Normal' -Wrap)) }
     if ($fixable) {
-        $a = New-Text ('Réparation : ' + [string]$F.FixLabel) 13 '#5AD1FF' 'Medium' -Wrap
+        $a = New-Text ('Réparation : ' + [string]$F.FixLabel) 13 '#63E6D1' 'Medium' -Wrap
         $a.Margin = '0,3,0,0'
         [void]$sp.Children.Add($a)
         if ([string]$F.Status -eq 'back' -and $F.Advice) { [void]$sp.Children.Add((New-Text ('La réparation n''a pas suffi. ' + [string]$F.Advice) 13 '#F5B94A' 'Normal' -Wrap)) }
@@ -2413,9 +2530,9 @@ function Show-EventFindings {
         return
     }
     $sections = @(
-        @('fix', 'À réparer', '#5AD1FF'),
+        @('fix', 'À réparer', '#63E6D1'),
         @('advice', 'À regarder : matériel ou logiciel, pas de réparation automatique', '#F5B94A'),
-        @('unknown', 'Erreurs que la Toolbox ne sait pas interpréter', '#9298A3'),
+        @('unknown', 'Erreurs que la Toolbox ne sait pas interpréter', '#B3C2D3'),
         @('noise', 'Sans gravité : bruit connu de Windows, rien à faire', '#7A808B'))
     foreach ($s in $sections) {
         $sub = @($list | Where-Object { [string]$_.Kind -eq $s[0] })
@@ -2431,12 +2548,12 @@ function Show-EventFindings {
     }
     $nFix = @($list | Where-Object { $_.Kind -eq 'fix' -and $_.Status -ne 'fixed' }).Count
     $nAdv = @($list | Where-Object { $_.Kind -eq 'advice' }).Count
-    $txt = if ($nFix -gt 0) { "{0} problème(s) avec une réparation prête : vérifiez les cases (les réparations lourdes ne sont pas cochées d'office), puis « Réparer ce qui est coché »." -f $nFix }
+    $txt = if ($nFix -gt 0) { "{0} problème(s) avec une réparation prête : vérifiez les cases (aucune sélection par défaut), puis « Réparer ce qui est coché »." -f $nFix }
            elseif ($nAdv -gt 0) { 'Rien à réparer automatiquement.' } else { 'Rien à réparer.' }
     if ($nAdv -gt 0) { $txt += "  {0} point(s) demandent un coup d'œil du technicien (matériel ou logiciel)." -f $nAdv }
     if ($Res.Truncated) { $txt += '  Journal très chargé : seuls les événements les plus récents ont été lus.' }
     $e.Summary.Text = $txt
-    $e.Summary.Foreground = (Br $(if ($nFix -gt 0) { '#5AD1FF' } elseif ($nAdv -gt 0) { '#F5B94A' } else { '#62D98B' }))
+    $e.Summary.Foreground = (Br $(if ($nFix -gt 0) { '#63E6D1' } elseif ($nAdv -gt 0) { '#F5B94A' } else { '#62D98B' }))
 }
 
 function Get-EventAnalysisCode {
@@ -2471,7 +2588,7 @@ function Update-EventWatchUi {
         $e.WatchBtn.Content = 'Démarrer la surveillance'
         $e.WatchBtn.Style = $Script:Window.FindResource('BtnPrimary')
         $e.WatchText.Text = 'Surveillance arrêtée.'
-        $e.WatchText.Foreground = (Br '#9298A3')
+        $e.WatchText.Foreground = (Br '#B3C2D3')
     }
 }
 
@@ -2510,16 +2627,6 @@ function Add-LiveEvent {
     if ([string]$F.Kind -eq 'noise') { return }
     $e.LiveCount++
     $r = New-EventRow $F -Live
-    $auto = ($e.AutoCheck.IsChecked -and [string]$F.Kind -eq 'fix' -and $F.Safe)
-    if ($auto) {
-        $k = [string]$F.Key + '>' + [string]$F.Fix
-        if ($e.AutoDone.ContainsKey($k)) { [void]$r.Stack.Children.Add((New-Text 'Déjà réparé automatiquement dans cette session : pas de nouvelle tentative (voir le conseil).' 12.5 '#F5B94A' 'Normal' -Wrap)) }
-        else {
-            $e.AutoDone[$k] = (Get-Date)
-            [void]$e.AutoPending.Add($F)
-            [void]$r.Stack.Children.Add((New-Text 'Réparation automatique lancée.' 12.5 '#62D98B' 'Medium' -Wrap))
-        }
-    }
     if ($e.LiveEmpty) { $e.LiveEmpty.Visibility = 'Collapsed' }
     $e.LivePanel.Children.Insert(0, $r.Row)
     while ($e.LivePanel.Children.Count -gt 60) { $e.LivePanel.Children.RemoveAt($e.LivePanel.Children.Count - 1) }
@@ -2527,22 +2634,8 @@ function Add-LiveEvent {
     Update-EventWatchUi
 }
 
-function Start-EventAutoFix {
-    $e = $Script:Evt
-    if ($Script:Run -or $e.AutoPending.Count -eq 0) { return }
-    # .ToArray() et non @(...) : Windows PowerShell 5.1 lève « Les types des arguments ne correspondent pas » sur
-    # @(<List[object]>). La file est vidée AVANT la conversion : une erreur ne doit jamais se répéter à chaque battement.
-    $items = $e.AutoPending.ToArray()
-    $e.AutoPending.Clear()
-    $lit = ConvertTo-EventItems $items
-    if (-not $lit) { return }
-    Add-Console ''
-    Add-Console '▶ Réparation automatique (surveillance en direct)' 'Cyan'
-    Start-Run -Engine 'evt' -Code ('Invoke-EventFix -Live -Items ' + $lit) -Title 'Réparation des erreurs de Windows (automatique)' -Auto $Script:EvtAuto -AutoDefault 'no'
-}
-
 function Build-Events {
-    $p = New-Page 'events' 'Réparation automatique' 'La Toolbox lit ce que Windows a noté dans l''Observateur d''événements, explique chaque erreur en clair, et lance la réparation adaptée quand il en existe une.'
+    $p = New-Page 'events' 'Erreurs Windows' 'La Toolbox lit ce que Windows a noté dans l''Observateur d''événements, explique chaque erreur en clair, et propose les interventions disponibles.'
     if ($Script:EngineError) {
         [void]$p.Children.Add((New-Text ("Moteur indisponible : " + $Script:EngineError) 13 '#FF7B7B' 'Normal' -Wrap))
         return
@@ -2572,11 +2665,10 @@ function Build-Events {
         "Lancer ces réparations ?`n`n  •  " + ($labels -join "`n  •  ") + "`n`nUn point de restauration est créé avant les réparations lourdes. La réparation des fichiers de Windows et l'analyse du disque peuvent durer plus de 20 minutes."
     }
     [void]$bar.Children.Add((New-Btn 'Réparer ce qui est coché' $fx -Primary))
-    [void]$bar.Children.Add((New-Btn 'Tout cocher' @{ Fn = { foreach ($x in $Script:Evt.Rows) { $x.IsChecked = $true } } }))
     [void]$bar.Children.Add((New-Btn 'Tout décocher' @{ Fn = { foreach ($x in $Script:Evt.Rows) { $x.IsChecked = $false } } }))
     [void]$bar.Children.Add((New-Btn 'Ouvrir l''Observateur d''événements' @{ Fn = { try { Start-Process eventvwr.msc } catch {} } }))
     [void]$c.Body.Children.Add($bar)
-    $e.Summary = New-Text 'Analyse en cours…' 13 '#9298A3' 'Medium' -Wrap
+    $e.Summary = New-Text 'Analyse en cours…' 13 '#B3C2D3' 'Medium' -Wrap
     $e.Summary.Margin = '0,12,0,0'
     [void]$c.Body.Children.Add($e.Summary)
     $e.Panel = New-Object Windows.Controls.StackPanel
@@ -2591,14 +2683,11 @@ function Build-Events {
     $e.WatchBtn.Margin = '0,0,14,0'
     $e.WatchBtn.Add_Click({ try { if ($Script:EvtWatch) { Stop-EventWatch } else { Start-EventWatch } } catch { Write-Crash $_.Exception.ToString(); Add-Console ('  [X]   ' + $_.Exception.Message) 'Red' } })
     [void]$lbar.Children.Add($e.WatchBtn)
-    $e.WatchText = New-Text '' 13 '#9298A3' 'Medium' -Wrap
+    $e.WatchText = New-Text '' 13 '#B3C2D3' 'Medium' -Wrap
     $e.WatchText.VerticalAlignment = 'Center'
     [void]$lbar.Children.Add($e.WatchText)
     [void]$l.Body.Children.Add($lbar)
-    $e.AutoCheck = New-Check 'Réparer tout de suite, sans demander, quand la réparation est sans risque' $false
-    $e.AutoCheck.Margin = '0,12,0,0'; $e.AutoCheck.FontSize = 14
-    [void]$l.Body.Children.Add($e.AutoCheck)
-    $hint = New-Text 'Sans risque : cache DNS, horloge, service arrêté, audio, compteurs de performance, caches graphiques. Les réparations lourdes (fichiers de Windows, disque, Windows Update, index de recherche) ne partent jamais seules : elles sont proposées, à vous de les lancer depuis la carte du dessus. Une même erreur n''est réparée automatiquement qu''une fois par session.' 12.5 '#9298A3' 'Normal' -Wrap
+    $hint = New-Text 'Surveillance en lecture seule. Relancez une analyse ci-dessus pour sélectionner et confirmer une intervention.' 13 '#B3C2D3' 'Normal' -Wrap
     $hint.Margin = '0,6,0,0'
     [void]$l.Body.Children.Add($hint)
     $e.LiveEmpty = New-Text 'Aucune nouvelle erreur pour l''instant.' 13 '#7A808B'
@@ -2731,7 +2820,7 @@ function Show-BackupStatus {
         $c1 = New-Object Windows.Controls.ColumnDefinition; $c1.Width = [Windows.GridLength]::new(190)
         $c2 = New-Object Windows.Controls.ColumnDefinition; $c2.Width = [Windows.GridLength]::new(1, 'Star')
         [void]$g.ColumnDefinitions.Add($c1); [void]$g.ColumnDefinitions.Add($c2)
-        $l = New-Text $Label 13 '#9298A3'
+        $l = New-Text $Label 13 '#B3C2D3'
         $v = New-Text $Value 14 $Color 'Medium' -Wrap
         [Windows.Controls.Grid]::SetColumn($v, 1)
         [void]$g.Children.Add($l); [void]$g.Children.Add($v)
@@ -2813,7 +2902,7 @@ function Build-Backup {
     $s = New-Card 'Où en est la sauvegarde' '' '' 'n'
     $b.StatusPanel = New-Object Windows.Controls.StackPanel
     $b.StatusPanel.Margin = '0,8,0,0'
-    [void]$b.StatusPanel.Children.Add((New-Text 'Lecture de l''état…' 13 '#9298A3'))
+    [void]$b.StatusPanel.Children.Add((New-Text 'Lecture de l''état…' 13 '#B3C2D3'))
     [void]$s.Body.Children.Add($b.StatusPanel)
     $sbar = New-Object Windows.Controls.WrapPanel
     $sbar.Margin = '0,16,0,0'; $sbar.Visibility = 'Collapsed'
@@ -2834,8 +2923,8 @@ function Build-Backup {
 
     # ---- Configuration : trois choix, un bouton
     $c = New-Card 'Configurer la sauvegarde' 'Trois choix, puis un seul bouton. À refaire seulement pour changer quelque chose.'
-    function Step { param([string]$Text) $t = New-Text $Text 14 '#5AD1FF' 'SemiBold'; $t.Margin = '0,18,0,4'; return $t }
-    function Hint { param([string]$Text) $t = New-Text $Text 12.5 '#9298A3' 'Normal' -Wrap; $t.Margin = '0,6,0,0'; return $t }
+    function Step { param([string]$Text) $t = New-Text $Text 14 '#63E6D1' 'SemiBold'; $t.Margin = '0,18,0,4'; return $t }
+    function Hint { param([string]$Text) $t = New-Text $Text 12.5 '#B3C2D3' 'Normal' -Wrap; $t.Margin = '0,6,0,0'; return $t }
 
     [void]$c.Body.Children.Add((Step '1 · Quoi sauvegarder'))
     $b.Profile = New-Object Windows.Controls.ComboBox
@@ -2977,17 +3066,17 @@ function New-TweakCheck {
     # Une case à cocher riche : libellé, étiquettes (prudence, redémarrage) et description.
     param($T)
     $cb = New-Object Windows.Controls.CheckBox
-    $cb.IsChecked = [bool]$T.Default
+    $cb.IsChecked = $false
+    [Windows.Automation.AutomationProperties]::SetName($cb,[string]$T.Label)
     $cb.Margin = '0,10,0,0'
     $cb.Tag = [string]$T.Id
     $sp = New-Object Windows.Controls.StackPanel
-    $line = New-Object Windows.Controls.StackPanel
-    $line.Orientation = 'Horizontal'
-    [void]$line.Children.Add((New-Text ([string]$T.Label) 14 '#ECEDEF' 'Medium'))
+    $line = New-Object Windows.Controls.WrapPanel
+    [void]$line.Children.Add((New-Text ([string]$T.Label) 14 '#ECEDEF' 'Medium' -Wrap))
     if ($T.Risk -eq 'warn') { [void]$line.Children.Add((New-Tag 'À savoir' 'w')) }
     if ($T.Reboot) { [void]$line.Children.Add((New-Tag 'Redémarrage' 'n')) }
     [void]$sp.Children.Add($line)
-    if ($T.Desc) { [void]$sp.Children.Add((New-Text ([string]$T.Desc) 13 '#9298A3' 'Normal' -Wrap)) }
+    if ($T.Desc) { [void]$sp.Children.Add((New-Text ([string]$T.Desc) 13 '#B3C2D3' 'Normal' -Wrap)) }
     $cb.Content = $sp
     return $cb
 }
@@ -3013,15 +3102,14 @@ function New-TweakCard {
     }.GetNewClosure()
     $spec.ConfirmFn = {
         $n = @($checks | Where-Object { $_.IsChecked }).Count
-        return ("Appliquer {0} réglage(s) ? Chaque valeur d'origine est enregistrée : tout s'annule depuis l'onglet Restauration." -f $n)
+        return ("Appliquer {0} réglage(s) ? Vérifiez les effets indiqués. Le journal ne remplace pas une sauvegarde." -f $n)
     }.GetNewClosure()
     $bar = New-Object Windows.Controls.StackPanel
     $bar.Orientation = 'Horizontal'; $bar.Margin = '0,16,0,0'
     $b = New-Btn 'Appliquer les réglages cochés' $spec -Primary; $b.Margin = '0,0,0,0'
     [void]$bar.Children.Add($b)
-    $all = New-Btn 'Tout cocher' @{ Fn = { foreach ($c in $checks) { $c.IsChecked = $true } }.GetNewClosure() }
     $none = New-Btn 'Tout décocher' @{ Fn = { foreach ($c in $checks) { $c.IsChecked = $false } }.GetNewClosure() }
-    [void]$bar.Children.Add($all); [void]$bar.Children.Add($none)
+    [void]$bar.Children.Add($none)
     [void]$card.Body.Children.Add($bar)
     [void]$Body.Children.Add($card.Card)
     return $card
@@ -3039,8 +3127,8 @@ function Build-TweakPage {
 }
 
 function Build-Privacy {
-    $p = Build-TweakPage 'priv' 'Confidentialité' 'Réduit la collecte de données de Windows et des logiciels tiers. Les cases déjà cochées sont les réglages recommandés ; rien n''est appliqué avant que vous cliquiez.' @(
-        @{ Name = 'Télémétrie et diagnostics'; Sub = 'Données envoyées à Microsoft. Windows reste pleinement fonctionnel.' },
+    $p = Build-TweakPage 'priv' 'Confidentialité' 'Réduit la collecte de données de Windows et des logiciels tiers. Choisissez chaque réglage selon les besoins du poste.' @(
+        @{ Name = 'Télémétrie et diagnostics'; Sub = 'Données envoyées à Microsoft. Certains réglages limitent les diagnostics et le support.' },
         @{ Name = 'Publicités, recherche et suggestions'; Sub = 'Suggestions du menu Démarrage, publicités dans Windows, recherche web.' },
         @{ Name = 'IA et Copilot'; Sub = 'Copilot, Recall et les fonctions d''IA de Windows.' },
         @{ Name = 'Navigateurs et logiciels tiers'; Sub = 'Collecte de données d''Edge, Brave, Office, NVIDIA, Visual Studio… Les réglages d''un logiciel absent sont ignorés.' },
@@ -3075,14 +3163,14 @@ function Build-Privacy {
     [void]$f.Body.Children.Add($ob)
     $Script:FwAppPanel = New-Object Windows.Controls.StackPanel
     [void]$f.Body.Children.Add((New-ScrollList $Script:FwAppPanel 240))
-    $ft = New-Text 'Volontairement absent : blocage de listes d''adresses IP ou de domaines Microsoft (fichier hosts, listes « anti-espionnage ») : ces adresses changent sans cesse et servent aussi à Windows Update, Defender et l''activation ; les bloquer casse les mises à jour de sécurité.' 12.5 '#9298A3' 'Normal' -Wrap
+    $ft = New-Text 'Volontairement absent : blocage de listes d''adresses IP ou de domaines Microsoft (fichier hosts, listes « anti-espionnage ») : ces adresses changent sans cesse et servent aussi à Windows Update, Defender et l''activation ; les bloquer casse les mises à jour de sécurité.' 12.5 '#B3C2D3' 'Normal' -Wrap
     $ft.Margin = '0,8,0,0'
     [void]$f.Body.Children.Add($ft)
     [void]$p.Children.Add($f.Card)
 }
 
 function Show-PrinterDriversStale {
-    try { $Script:PrnDrvPanel.Children.Clear(); [void]$Script:PrnDrvPanel.Children.Add((New-Text 'Terminé. Relancez l''analyse pour actualiser.' 13 '#9298A3')) } catch {}
+    try { $Script:PrnDrvPanel.Children.Clear(); [void]$Script:PrnDrvPanel.Children.Add((New-Text 'Terminé. Relancez l''analyse pour actualiser.' 13 '#B3C2D3')) } catch {}
 }
 
 function Show-PrinterDrivers {
@@ -3094,7 +3182,7 @@ function Show-PrinterDrivers {
     $wt = $(if ($w -and $w.On) { '⚠  Mode d''impression protégé ACTIF' + $(if ($w.Managed) { ' (imposé par une stratégie)' } else { '' }) + ' : les pilotes de fabricant sont refusés. Désactivez-le avant une bascule.' } else { '✔  Mode d''impression protégé inactif : pilotes de fabricant autorisés.' })
     [void]$Script:PrnDrvPanel.Children.Add((New-Text $wt 13 $(if ($w -and $w.On) { '#F5B94A' } else { '#7CE3A1' }) 'Normal' -Wrap))
     $rows = @($Res.Rows)
-    if ($rows.Count -eq 0) { [void]$Script:PrnDrvPanel.Children.Add((New-Text 'Aucune imprimante physique trouvée.' 13 '#9298A3')); return }
+    if ($rows.Count -eq 0) { [void]$Script:PrnDrvPanel.Children.Add((New-Text 'Aucune imprimante physique trouvée.' 13 '#B3C2D3')); return }
     foreach ($r in $rows) {
         $sub = '{0} · {1}{2}' -f $r.Kind, $r.Driver, $(if ($r.Host) { ' · ' + $r.Host } else { '' })
         $btns = @()
@@ -3115,7 +3203,7 @@ function Show-OutboundApps {
     param($Res)
     $Script:FwAppPanel.Children.Clear(); $Script:FwAppChecks.Clear()
     $items = @(); if ($Res) { $items = @($Res.Items) }
-    if ($items.Count -eq 0) { [void]$Script:FwAppPanel.Children.Add((New-Text 'Aucun programme hors Windows ne s''est connecté à Internet pendant l''observation.' 13 '#9298A3' 'Normal' -Wrap)); return }
+    if ($items.Count -eq 0) { [void]$Script:FwAppPanel.Children.Add((New-Text 'Aucun programme hors Windows ne s''est connecté à Internet pendant l''observation.' 13 '#B3C2D3' 'Normal' -Wrap)); return }
     foreach ($i in $items) {
         $cb = New-Object Windows.Controls.CheckBox
         $cb.Tag = [string]$i.Path; $cb.Margin = '0,4,0,4'; $cb.Foreground = '#E6E8EC'
@@ -3171,7 +3259,7 @@ function Show-FirewallReport {
         [void]$Script:FwPanel.Children.Add((New-Text $txt 13 $(if ($i.Blocked) { '#7CE3A1' } elseif (@($i.Live).Count) { '#F5B94A' } else { '#C5C9D0' }) 'Normal' -Wrap))
     }
     $absent = @($Res.Items | Where-Object { -not $_.Present } | ForEach-Object { $_.Name })
-    if ($absent.Count) { $t = New-Text ('Absents de ce PC (ignorés) : ' + ($absent -join ' · ')) 12 '#9298A3' 'Normal' -Wrap; $t.Margin = '0,4,0,0'; [void]$Script:FwPanel.Children.Add($t) }
+    if ($absent.Count) { $t = New-Text ('Absents de ce PC (ignorés) : ' + ($absent -join ' · ')) 12 '#B3C2D3' 'Normal' -Wrap; $t.Margin = '0,4,0,0'; [void]$Script:FwPanel.Children.Add($t) }
     foreach ($w in @(@($Res.Firewall.ProfilesOff) | ForEach-Object { "Pare-feu Windows désactivé (profil $_) : les blocages n'y ont aucun effet." }) + @(@($Res.Firewall.ThirdParty) | ForEach-Object { "Pare-feu tiers actif ($_) : il peut remplacer celui de Windows ; refaites les blocages dans ce logiciel." })) {
         $t = New-Text ('⚠  ' + $w) 13 '#F5B94A' 'Normal' -Wrap; $t.Margin = '0,6,0,0'; [void]$Script:FwPanel.Children.Add($t)
     }
@@ -3184,7 +3272,7 @@ function Build-Interface {
 
 function Build-WinSettings {
     [void](Build-TweakPage 'winset' 'Mises à jour et sécurité' 'Windows Update, sécurité et fonctionnalités facultatives.' @(
-        @{ Name = 'Mises à jour Windows'; Sub = 'Les mises à jour de sécurité restent installées.' },
+        @{ Name = 'Mises à jour Windows'; Sub = 'Une suspension peut retarder les correctifs de sécurité.' },
         @{ Name = 'Sécurité'; Sub = 'Réglages à lire avant de cocher : certains retirent une protection ou en ajoutent une.' },
         @{ Name = 'Fonctionnalités Windows facultatives'; Sub = 'Composants anciens rarement utiles. Désactivation réversible depuis le Journal.' }))
 }
@@ -3228,7 +3316,7 @@ function Show-BloatList {
     $Script:BloatChecks.Clear()
     $list = @($Res)
     if ($list.Count -eq 0) {
-        [void]$Script:BloatPanel.Children.Add((New-Text 'Aucune application du catalogue n''est installée.' 13 '#9298A3'))
+        [void]$Script:BloatPanel.Children.Add((New-Text 'Aucune application du catalogue n''est installée.' 13 '#B3C2D3'))
         return
     }
     $cats = [ordered]@{
@@ -3243,7 +3331,7 @@ function Show-BloatList {
         $h.Margin = '0,14,0,0'
         [void]$Script:BloatPanel.Children.Add($h)
         foreach ($a in ($sub | Sort-Object Label)) {
-            $cb = New-Check ("{0}   ({1})" -f $a.Label, $a.Name) ($k -ne 'utile')
+            $cb = New-Check ("{0}   ({1})" -f $a.Label, $a.Name) $false
             $cb.Tag = [string]$a.Name
             [void]$Script:BloatPanel.Children.Add($cb)
             [void]$Script:BloatChecks.Add($cb)
@@ -3262,11 +3350,11 @@ function Build-Apps {
     $c = New-Card 'Installer des logiciels (winget)' 'Cochez ce que vous voulez, puis installez. Les logiciels déjà présents sont ignorés. Si un identifiant ne répond plus, utilisez « Vérifier le catalogue ».' 'Nécessite winget' 'a'
     $search = New-Object Windows.Controls.TextBox
     $search.Margin = '0,14,0,0'; $search.Padding = '8,6'; $search.FontSize = 13
-    $search.Background = (Br '#15171C'); $search.Foreground = (Br '#ECEDEF'); $search.BorderBrush = (Br '#2A2E36'); $search.CaretBrush = (Br '#ECEDEF')
+    $search.Background = (Br '#15171C'); $search.Foreground = (Br '#ECEDEF'); $search.BorderBrush = (Br '#40566C'); $search.CaretBrush = (Br '#ECEDEF')
     $search.ToolTip = 'Filtrer le catalogue par nom, identifiant ou catégorie'
-    [void]$c.Body.Children.Add((New-Text 'Filtrer le catalogue' 12 '#9298A3'))
+    [void]$c.Body.Children.Add((New-Text 'Filtrer le catalogue' 12 '#B3C2D3'))
     [void]$c.Body.Children.Add($search)
-    $Script:AppCountText = New-Text 'Aucune application sélectionnée' 13 '#5AD1FF' 'Medium'
+    $Script:AppCountText = New-Text 'Aucune application sélectionnée' 13 '#63E6D1' 'Medium'
     $Script:AppCountText.Margin = '0,12,0,0'
     [void]$c.Body.Children.Add($Script:AppCountText)
 
@@ -3275,7 +3363,7 @@ function Build-Apps {
         $rows = @($Script:AppCatalog | Where-Object { [string]$_[0] -eq $cat })
         $head = New-Object Windows.Controls.StackPanel
         $head.Orientation = 'Horizontal'; $head.Margin = '0,14,0,0'; $head.Cursor = [Windows.Input.Cursors]::Hand
-        $arrow = New-Text '▸' 14 '#9298A3'
+        $arrow = New-Text '▸' 14 '#B3C2D3'
         $arrow.Width = 16
         [void]$head.Children.Add($arrow)
         [void]$head.Children.Add((New-Text ("{0}  ({1})" -f $cat, $rows.Count) 14 '#ECEDEF' 'SemiBold'))
@@ -3329,7 +3417,7 @@ function Build-Apps {
     $f = New-Card 'Un autre logiciel' 'Recherchez dans winget, puis installez par identifiant exact (par exemple Mozilla.Firefox).'
     $q = New-Object Windows.Controls.TextBox
     $q.Margin = '0,14,0,0'; $q.Padding = '8,6'; $q.FontSize = 13; $q.MaxLength = 60
-    $q.Background = (Br '#15171C'); $q.Foreground = (Br '#ECEDEF'); $q.BorderBrush = (Br '#2A2E36'); $q.CaretBrush = (Br '#ECEDEF')
+    $q.Background = (Br '#15171C'); $q.Foreground = (Br '#ECEDEF'); $q.BorderBrush = (Br '#40566C'); $q.CaretBrush = (Br '#ECEDEF')
     [void]$f.Body.Children.Add($q)
     $ss = New-Spec 'tools' '' 'Recherche winget'
     $ss.CodeFn = {
@@ -3372,7 +3460,7 @@ function Build-Apps {
         return ('Remove-AppxApps -Names @(' + ($n -join ',') + ')')
     }
     $rm.ConfirmFn = { "Désinstaller {0} application(s) pour tous les comptes ? Le Journal ne peut pas les restaurer, mais vous pourrez les réinstaller depuis le Microsoft Store." -f @($Script:BloatChecks | Where-Object { $_.IsChecked }).Count }
-    $rm.OnDone = { param($r) $Script:BloatPanel.Children.Clear(); $Script:BloatChecks.Clear(); [void]$Script:BloatPanel.Children.Add((New-Text 'Terminé. Relancez l''analyse pour actualiser la liste.' 13 '#9298A3')) }
+    $rm.OnDone = { param($r) $Script:BloatPanel.Children.Clear(); $Script:BloatChecks.Clear(); [void]$Script:BloatPanel.Children.Add((New-Text 'Terminé. Relancez l''analyse pour actualiser la liste.' 13 '#B3C2D3')) }
     $bb = New-Object Windows.Controls.StackPanel
     $bb.Orientation = 'Horizontal'; $bb.Margin = '0,16,0,0'
     $ba = New-Btn 'Analyser' $an -Primary; $ba.Margin = '0,0,0,0'
@@ -3455,7 +3543,7 @@ function New-TableRow {
     param([double[]]$Widths, $Cells, $Check = $null, [switch]$Header)
     $bd = New-Object Windows.Controls.Border
     $bd.Background = [Windows.Media.Brushes]::Transparent
-    $bd.BorderBrush = (Br $(if ($Header) { '#2A2E36' } else { '#1A1D22' }))
+    $bd.BorderBrush = (Br $(if ($Header) { '#40566C' } else { '#1A1D22' }))
     $bd.BorderThickness = '0,0,0,1'; $bd.Padding = '0,6'
     $g = New-Object Windows.Controls.Grid
     $c0 = New-Object Windows.Controls.ColumnDefinition
@@ -3480,7 +3568,7 @@ function New-TableRow {
             if ($cell.W) { $wt = [string]$cell.W }
             if ($cell.Tip) { $tip = [string]$cell.Tip }
         } else { $txt = [string]$cell }
-        $sz = 13; if ($Header) { $clr = '#9298A3'; $wt = 'SemiBold'; $sz = 12 }
+        $sz = 13; if ($Header) { $clr = '#B3C2D3'; $wt = 'SemiBold'; $sz = 12 }
         $t = New-Text $txt $sz $clr $wt
         $t.TextTrimming = 'CharacterEllipsis'; $t.Margin = '0,0,10,0'; $t.VerticalAlignment = 'Center'
         if ($tip) { $t.ToolTip = $tip } elseif ($txt.Length -gt 16) { $t.ToolTip = $txt }
@@ -3539,13 +3627,13 @@ function Show-DriverAnalysis {
     $Script:UpSummary.Text = $s
     foreach ($r in $rows) {
         $cb = $null
-        if ($r.Install) { $cb = New-Check '' $true; $cb.Tag = [string]$r.UpdateId }
-        $clr = switch ([string]$r.Code) { 'install' { '#7CE3A1' } 'chipset' { '#F5B94A' } 'missing' { '#F5B94A' } 'gpu' { '#5AD1FF' } default { '#9298A3' } }
+        if ($r.Install) { $cb = New-Check '' $false; $cb.Tag = [string]$r.UpdateId }
+        $clr = switch ([string]$r.Code) { 'install' { '#7CE3A1' } 'chipset' { '#F5B94A' } 'missing' { '#F5B94A' } 'gpu' { '#63E6D1' } default { '#B3C2D3' } }
         $cells = @(
             @{ T = [string]$r.Name; C = $(if ($r.Install) { '#ECEDEF' } else { '#C5C9D0' }); W = 'Medium'; Tip = [string]$r.Device },
             [string]$r.Class,
             [string]$r.Current,
-            @{ T = [string]$r.Proposed; C = $(if ($r.Install) { '#7CE3A1' } else { '#9298A3' }); Tip = $(if ($r.SizeMB) { '{0} Mo' -f $r.SizeMB } else { '' }) },
+            @{ T = [string]$r.Proposed; C = $(if ($r.Install) { '#7CE3A1' } else { '#B3C2D3' }); Tip = $(if ($r.SizeMB) { '{0} Mo' -f $r.SizeMB } else { '' }) },
             @{ T = [string]$r.Decision; C = $clr; Tip = [string]$r.Decision }
         )
         $row = New-TableRow $Script:UpCols $cells $cb
@@ -3575,7 +3663,7 @@ function Show-DriverAnalysis {
         if ([string]$Res.Cpu -eq 'amd') { & $addVendor 'amdchip' 'Appareils sans pilote : AMD Chipset Software' 'Paquet signé d''AMD qui donne un pilote (ou un « null driver ») aux appareils du chipset.' }
         else { & $addVendor 'intel' 'Appareils sans pilote : paquet chipset Intel' 'Intel Driver & Support Assistant installe le paquet chipset signé (INF seul, sert de « null driver ») pour SMBus, Serial IO…' }
     }
-    if ($Script:DrvVendorPanel.Children.Count -eq 0) { [void]$Script:DrvVendorPanel.Children.Add((New-Text 'Aucun outil de fabricant nécessaire pour ce PC.' 13 '#9298A3' 'Normal' -Wrap)) }
+    if ($Script:DrvVendorPanel.Children.Count -eq 0) { [void]$Script:DrvVendorPanel.Children.Add((New-Text 'Aucun outil de fabricant nécessaire pour ce PC.' 13 '#B3C2D3' 'Normal' -Wrap)) }
 }
 
 # ---------------------------------------------------------------- Onglet « Pilotes installés » (magasin)
@@ -3620,15 +3708,15 @@ function Show-DriverList {
     $Script:DrvInfo = @{}
     $list = @($Res)
     if ($list.Count -eq 0) {
-        [void]$Script:DrvPanel.Children.Add((New-Text 'Aucun pilote tiers dans le magasin (ou analyse refusée : droits administrateur requis).' 13 '#9298A3' 'Normal' -Wrap))
+        [void]$Script:DrvPanel.Children.Add((New-Text 'Aucun pilote tiers dans le magasin (ou analyse refusée : droits administrateur requis).' 13 '#B3C2D3' 'Normal' -Wrap))
         Update-DriverCount
         return
     }
     foreach ($d in $list) {
         $state = 'En service'; $clr = '#7CE3A1'
-        if ($d.Boot) { $state = 'Protégé (démarrage)'; $clr = '#9298A3' }
+        if ($d.Boot) { $state = 'Protégé (démarrage)'; $clr = '#B3C2D3' }
         elseif ($d.Old) { $state = 'Ancienne version'; $clr = '#C9A227' }
-        elseif (-not $d.InUse) { $state = 'Aucun appareil branché'; $clr = '#9298A3' }
+        elseif (-not $d.InUse) { $state = 'Aucun appareil branché'; $clr = '#B3C2D3' }
         $cb = New-Check '' $false
         if ($d.Boot) { $cb.IsEnabled = $false; $cb.ToolTip = 'Nécessaire au démarrage de Windows : protégé' }
         elseif ($d.InUse) { $cb.ToolTip = 'Utilisé par un appareil actuellement branché : Windows refusera la suppression' }
@@ -3692,7 +3780,7 @@ function Show-GhostList {
         if (-not $g.Eligible) { $cb.IsEnabled = $false }
         $seen = $(if ($g.LastSeen) { [string]$g.LastSeen } else { 'date inconnue' })
         $ago = $(if ($g.LastSeen) { ('il y a {0} j' -f $g.Days) } else { 'conservé' })
-        $clr = $(if ($g.Eligible) { '#C5C9D0' } else { '#9298A3' })
+        $clr = $(if ($g.Eligible) { '#C5C9D0' } else { '#B3C2D3' })
         $row = New-TableRow $Script:GhostCols @(@{ T = [string]$g.Name; C = $clr }, [string]$g.Class, $seen, @{ T = $ago; C = $clr }) $cb
         [void]$Script:GhostPanel.Children.Add($row)
         [void]$Script:GhostChecks.Add($cb)
@@ -3731,7 +3819,7 @@ function Show-PrinterList {
         $cb = New-Check '' $false   # jamais coché d'office : retirer une imprimante se décide ligne par ligne
         $cb.Tag = $g; $cb.ToolTip = [string]$g.Why
         if (-not $g.Dead) { $cb.IsEnabled = $false }
-        $clr = $(if ($g.Dead) { '#FF8A80' } elseif ($g.State -eq 'Répond') { '#7CE3A1' } else { '#9298A3' })
+        $clr = $(if ($g.Dead) { '#FF8A80' } elseif ($g.State -eq 'Répond') { '#7CE3A1' } else { '#B3C2D3' })
         $nm = [string]$g.Name; if ($g.Default) { $nm += ' (par défaut)' }
         $row = New-TableRow $Script:PrnCols @($nm, [string]$g.Kind, [string]$g.Target, @{ T = [string]$g.State; C = $clr }) $cb
         [void]$Script:PrnPanel.Children.Add($row)
@@ -3751,7 +3839,7 @@ function Show-DiscAutoplay {
     }
     $wm = $(if ($Res.Wmp) { 'installé' } else { 'absent (Fonctionnalités facultatives de Windows)' })
     $nm = $(if ($Res.NewMediaPlayer) { 'installé' } else { 'absent' })
-    $t = New-Text ("Windows Media Player (hérité) : {0}. Lecteur multimédia (nouveau) : {1}." -f $wm, $nm) 12 '#9298A3' 'Normal' -Wrap
+    $t = New-Text ("Windows Media Player (hérité) : {0}. Lecteur multimédia (nouveau) : {1}." -f $wm, $nm) 12 '#B3C2D3' 'Normal' -Wrap
     $t.Margin = '0,6,0,8'
     [void]$Script:DiscPanel.Children.Add($t)
     foreach ($e in @($Res.Events)) {
@@ -3844,7 +3932,7 @@ function Show-DupPage {
         $grp = $Script:DupGroups[$k]
         $items = @($Script:DupChecks | Where-Object { $_.Group -eq $grp.Id })
         $lbl = $(if ($grp.Kind -eq 'pix') { 'même image, métadonnées différentes' } else { 'identiques octet par octet' })
-        $h = New-Text ('Groupe {0} · {1} · {2} photos' -f $grp.Id, $lbl, $items.Count) 14 '#5AD1FF' 'SemiBold'
+        $h = New-Text ('Groupe {0} · {1} · {2} photos' -f $grp.Id, $lbl, $items.Count) 14 '#63E6D1' 'SemiBold'
         $h.Margin = '0,14,0,6'
         [void]$Script:DupPanel.Children.Add($h)
         $wrap = New-Object Windows.Controls.WrapPanel
@@ -3864,7 +3952,7 @@ function Show-DupPage {
 
 function Update-DupTileLook {
     param($Tile, $Item)
-    $Tile.BorderBrush = (Br $(if ($Item.Checked) { '#FF8A80' } elseif ($Item.Keep) { '#7CE3A1' } else { '#2A2E36' }))
+    $Tile.BorderBrush = (Br $(if ($Item.Checked) { '#FF8A80' } elseif ($Item.Keep) { '#7CE3A1' } else { '#40566C' }))
 }
 
 function New-DupTile {
@@ -3881,7 +3969,7 @@ function New-DupTile {
         $img.Source = $thumb; $img.Stretch = 'Uniform'
         $imgBox.Child = $img
     } else {
-        $t = New-Text 'Aperçu indisponible (format RAW ou HEIC sans extension Windows)' 12 '#9298A3' 'Normal' -Wrap
+        $t = New-Text 'Aperçu indisponible (format RAW ou HEIC sans extension Windows)' 12 '#B3C2D3' 'Normal' -Wrap
         $t.TextAlignment = 'Center'; $t.VerticalAlignment = 'Center'; $t.Margin = '10'
         $imgBox.Child = $t
     }
@@ -3893,20 +3981,20 @@ function New-DupTile {
     $name = New-Text ([IO.Path]::GetFileName($Item.Path)) 13 '#ECEDEF' 'SemiBold'
     $name.TextTrimming = 'CharacterEllipsis'; $name.Margin = '0,8,0,0'; $name.ToolTip = $Item.Path
     [void]$sp.Children.Add($name)
-    $dir = New-Text ([IO.Path]::GetDirectoryName($Item.Path)) 11.5 '#9298A3' 'Normal'
+    $dir = New-Text ([IO.Path]::GetDirectoryName($Item.Path)) 11.5 '#B3C2D3' 'Normal'
     $dir.TextTrimming = 'CharacterEllipsis'; $dir.ToolTip = $Item.Path
     [void]$sp.Children.Add($dir)
     $len = [double]$Item.Size
     $st = $(if ($len -ge 1MB) { '{0:N1} Mo' -f ($len / 1MB) } else { '{0:N0} Ko' -f ($len / 1KB) })
     $dt = ''; try { $dt = ([datetime]$Item.Date).ToString('dd/MM/yyyy HH:mm') } catch {}
-    [void]$sp.Children.Add((New-Text ($dt + '  ·  ' + $st) 11.5 '#9298A3' 'Normal'))
+    [void]$sp.Children.Add((New-Text ($dt + '  ·  ' + $st) 11.5 '#B3C2D3' 'Normal'))
     if ($Item.Keep) { $kp = New-Text 'Proposée à garder' 12 '#7CE3A1' 'Medium'; $kp.Margin = '0,4,0,0'; [void]$sp.Children.Add($kp) }
     $cb = New-Check 'Mettre de côté' ([bool]$Item.Checked)
     $cb.Margin = '0,6,0,0'
     $cb.Tag = @{ Item = $Item; Tile = $bd }
     $cb.Add_Click({ param($s, $e) try { $s.Tag.Item.Checked = [bool]$s.IsChecked; Update-DupTileLook $s.Tag.Tile $s.Tag.Item } catch {} })
     [void]$sp.Children.Add($cb)
-    $kb = New-Text 'Garder celle-ci' 12.5 '#5AD1FF' 'Medium'
+    $kb = New-Text 'Garder celle-ci' 12.5 '#63E6D1' 'Medium'
     $kb.Margin = '0,6,0,0'; $kb.Cursor = 'Hand'; $kb.TextDecorations = [Windows.TextDecorations]::Underline
     $kb.Tag = $Item
     $kb.Add_MouseLeftButtonUp({
@@ -4016,7 +4104,7 @@ function Build-Drivers {
     [void]$ub.Children.Add((New-ToggleButton 'Tout décocher' 'up' $false))
     [void]$ub.Children.Add((New-Btn 'Gestionnaire de périphériques' @{ Fn = { try { Start-Process 'devmgmt.msc' } catch {} } }))
     [void]$u.Body.Children.Add($ub)
-    $Script:UpSummary = New-Text 'Cliquez sur « Analyser les pilotes » : l''analyse ne modifie rien (1 à 3 minutes, Windows Update est interrogé).' 13 '#5AD1FF' 'Medium' -Wrap
+    $Script:UpSummary = New-Text 'Cliquez sur « Analyser les pilotes » : l''analyse ne modifie rien (1 à 3 minutes, Windows Update est interrogé).' 13 '#63E6D1' 'Medium' -Wrap
     $Script:UpSummary.Margin = '0,12,0,8'
     [void]$u.Body.Children.Add($Script:UpSummary)
     $uh = New-TableRow $Script:UpCols @('Appareil', 'Classe', 'Pilote en place', 'Proposé (Windows Update)', 'Décision') -Header
@@ -4024,19 +4112,19 @@ function Build-Drivers {
     [void]$u.Body.Children.Add($uh)
     $Script:UpPanel = New-Object Windows.Controls.StackPanel
     [void]$u.Body.Children.Add((New-ScrollList $Script:UpPanel 380))
-    [void]$u.Body.Children.Add((New-Text 'Seuls les appareils à traiter sont listés ; les autres sont à jour. Clic droit sur un appareil : ses propriétés Windows.' 12 '#9298A3' 'Normal' -Wrap))
+    [void]$u.Body.Children.Add((New-Text 'Seuls les appareils à traiter sont listés ; les autres sont à jour. Clic droit sur un appareil : ses propriétés Windows.' 12 '#B3C2D3' 'Normal' -Wrap))
     $u.Body.Children[$u.Body.Children.Count - 1].Margin = '0,8,0,0'
     [void]$Script:DrvTabs['upd'].Panel.Children.Add($u.Card)
 
     $vc = New-Card 'Outils officiels des fabricants' 'Carte graphique : c''est le dernier pilote du fabricant qui compte, pas celui de Windows Update. Fabricant du PC : pilotes et BIOS propres au modèle. Appareils sans pilote (SMBus, Serial IO…) : paquet chipset signé, qui sert de « null driver » ; la Toolbox n''installe jamais de pilote non signé. La liste se remplit après l''analyse.'
     $Script:DrvVendorPanel = New-Object Windows.Controls.StackPanel
-    [void]$Script:DrvVendorPanel.Children.Add((New-Text 'Lancez l''analyse pour voir les outils utiles à ce PC.' 13 '#9298A3' 'Normal' -Wrap))
+    [void]$Script:DrvVendorPanel.Children.Add((New-Text 'Lancez l''analyse pour voir les outils utiles à ce PC.' 13 '#B3C2D3' 'Normal' -Wrap))
     [void]$vc.Body.Children.Add($Script:DrvVendorPanel)
     [void]$Script:DrvTabs['upd'].Panel.Children.Add($vc.Card)
 
     # Windows Update qui propose (et réinstalle) un pilote Intel plus ancien que celui en place
     $ic = New-Card 'Windows Update : pilotes Intel plus anciens' 'Sur certains PC, Windows Update propose et réinstalle sans cesse un pilote Intel plus ancien que celui en place (graphique, Wi-Fi, Bluetooth, audio, chipset). L''analyse dit si ce PC est concerné ; « Masquer » cache uniquement ces propositions-là dans Windows Update (comme l''outil wushowhide de Microsoft). Les pilotes Intel plus récents et toutes les autres mises à jour restent proposés. Réversible.' 'Annulable' 'g'
-    $Script:IntelWuNote = New-Text 'Cliquez sur « Analyser » (1 à 3 minutes, lecture seule).' 13 '#9298A3' 'Normal' -Wrap
+    $Script:IntelWuNote = New-Text 'Cliquez sur « Analyser » (1 à 3 minutes, lecture seule).' 13 '#B3C2D3' 'Normal' -Wrap
     $Script:IntelWuNote.Margin = '0,8,0,4'
     [void]$ic.Body.Children.Add($Script:IntelWuNote)
     $iw = New-Object Windows.Controls.WrapPanel
@@ -4090,7 +4178,7 @@ function Build-Drivers {
     $fp = New-OptionPair 'Filtrer :' $Script:DrvFilter
     [void]$bar2.Children.Add($fp)
     [void]$c.Body.Children.Add($bar2)
-    $Script:DrvCountText = New-Text 'Aucun pilote sélectionné' 13 '#5AD1FF' 'Medium'
+    $Script:DrvCountText = New-Text 'Aucun pilote sélectionné' 13 '#63E6D1' 'Medium'
     $Script:DrvCountText.Margin = '0,10,0,8'
     [void]$c.Body.Children.Add($Script:DrvCountText)
     $sh = New-TableRow $Script:StoreCols @('Pilote', 'Éditeur', 'Classe', 'Appareil', 'Version', 'Date', 'Taille', 'État') -Header
@@ -4142,7 +4230,7 @@ function Build-Drivers {
         return ('Remove-GhostDevices -Instances @(' + ($ids -join ',') + ')')
     }
     $gr.ConfirmFn = { "Supprimer {0} entrée(s) d'appareils absents depuis 15 jours ou plus ? Le pilote n'est pas retiré du magasin : si l'appareil est rebranché, Windows le reconnaît et le réinstalle." -f @($Script:GhostChecks | Where-Object { $_.IsChecked }).Count }
-    $gr.OnDone = { param($r) $Script:GhostPanel.Children.Clear(); $Script:GhostChecks.Clear(); [void]$Script:GhostPanel.Children.Add((New-Text 'Terminé. Relancez la recherche pour actualiser.' 13 '#9298A3')) }
+    $gr.OnDone = { param($r) $Script:GhostPanel.Children.Clear(); $Script:GhostChecks.Clear(); [void]$Script:GhostPanel.Children.Add((New-Text 'Terminé. Relancez la recherche pour actualiser.' 13 '#B3C2D3')) }
     $gb = New-Object Windows.Controls.WrapPanel
     $gb.Margin = '0,14,0,8'
     $g1 = New-Btn 'Rechercher' $gs -Primary; $g1.Margin = '0,4,0,4'
@@ -5070,7 +5158,7 @@ function Refresh-SummaryList {
     if (-not $Script:SumUi.List) { return }
     $Script:SumUi.List.Children.Clear()
     if ($Script:SessionLog.Count -eq 0) {
-        [void]$Script:SumUi.List.Children.Add((New-Text 'Aucune opération pour le moment. Faites vos interventions, puis revenez ici.' 13 '#9298A3' 'Normal' -Wrap))
+        [void]$Script:SumUi.List.Children.Add((New-Text 'Aucune opération pour le moment. Faites vos interventions, puis revenez ici.' 13 '#B3C2D3' 'Normal' -Wrap))
         return
     }
     $i = 0
@@ -5103,10 +5191,10 @@ function Build-Summary {
     $p = New-Page 'summary' 'Résumé pour le client' 'Un personnage animé explique au client, avec une voix et des mots simples, ce qui a été fait sur son ordinateur. À lancer en fin d''intervention.'
     $c = New-Card 'Préparer le résumé' 'Ces trois champs personnalisent le message. Tout est facultatif.'
     function New-SumBox { param([string]$Label, [string]$Value) 
-        [void]$c.Body.Children.Add((New-Text $Label 12 '#9298A3'))
+        [void]$c.Body.Children.Add((New-Text $Label 12 '#B3C2D3'))
         $t = New-Object Windows.Controls.TextBox
         $t.Text = $Value; $t.Margin = '0,4,0,10'; $t.Padding = '8,6'; $t.FontSize = 13; $t.MaxLength = 60
-        $t.Background = (Br '#15171C'); $t.Foreground = (Br '#ECEDEF'); $t.BorderBrush = (Br '#2A2E36'); $t.CaretBrush = (Br '#ECEDEF')
+        $t.Background = (Br '#15171C'); $t.Foreground = (Br '#ECEDEF'); $t.BorderBrush = (Br '#40566C'); $t.CaretBrush = (Br '#ECEDEF')
         $t.Add_TextChanged({ try { Update-SummaryPreview } catch {} })
         [void]$c.Body.Children.Add($t)
         return $t
@@ -5143,8 +5231,8 @@ function Build-Summary {
     [void]$c.Body.Children.Add($krow)
     $vn = Get-FrenchVoiceName
     $vt = if ($vn) { "Voix de secours (sans Internet ou sans clé) : $vn" } else { 'Aucune voix française installée sur l''ordinateur : sans Internet, le résumé sera affiché en sous-titres (Paramètres Windows, Heure et langue, Voix).' }
-    [void]$c.Body.Children.Add((New-Text $vt 12 '#9298A3' 'Normal' -Wrap))
-    [void]$c.Body.Children.Add((New-Text 'Voix naturelle : créez une ressource gratuite « Speech » sur portal.azure.com (offre F0, environ 500 000 caractères par mois), copiez la clé et la région ci-dessus. La clé est enregistrée chiffrée par Windows, pour ce compte seulement. Le texte du résumé (prénom du client compris) est envoyé à Microsoft Azure pour être transformé en voix, et n''est pas conservé sur le PC.' 12 '#9298A3' 'Normal' -Wrap))
+    [void]$c.Body.Children.Add((New-Text $vt 12 '#B3C2D3' 'Normal' -Wrap))
+    [void]$c.Body.Children.Add((New-Text 'Voix naturelle : créez une ressource gratuite « Speech » sur portal.azure.com (offre F0, environ 500 000 caractères par mois), copiez la clé et la région ci-dessus. La clé est enregistrée chiffrée par Windows, pour ce compte seulement. Le texte du résumé (prénom du client compris) est envoyé à Microsoft Azure pour être transformé en voix, et n''est pas conservé sur le PC.' 12 '#B3C2D3' 'Normal' -Wrap))
     $bar = New-Object Windows.Controls.StackPanel; $bar.Orientation = 'Horizontal'; $bar.Margin = '0,14,0,0'
     $go = New-Btn 'Lancer le résumé animé' @{ Fn = {
             $sc = Get-SummaryScenesFromUi
@@ -5228,13 +5316,13 @@ function Build-Summary {
     $mh = New-TableRow $Script:MeasCols @('Mesure', 'Début', 'Fin') -Header
     [void]$r.Body.Children.Add($mh)
     $Script:MeasPanel = New-Object Windows.Controls.StackPanel
-    [void]$Script:MeasPanel.Children.Add((New-Text 'Aucune mesure pour l''instant.' 13 '#9298A3'))
+    [void]$Script:MeasPanel.Children.Add((New-Text 'Aucune mesure pour l''instant.' 13 '#B3C2D3'))
     [void]$r.Body.Children.Add($Script:MeasPanel)
-    [void]$r.Body.Children.Add((New-Text 'Remarques pour le client (facultatif) : conseils, pièce à changer, prochaine visite…' 12 '#9298A3' 'Normal' -Wrap))
+    [void]$r.Body.Children.Add((New-Text 'Remarques pour le client (facultatif) : conseils, pièce à changer, prochaine visite…' 12 '#B3C2D3' 'Normal' -Wrap))
     $Script:RepNotes = New-Object Windows.Controls.TextBox
     $Script:RepNotes.AcceptsReturn = $true; $Script:RepNotes.TextWrapping = 'Wrap'; $Script:RepNotes.MinHeight = 70; $Script:RepNotes.MaxLength = 2000
     $Script:RepNotes.Margin = '0,4,0,10'; $Script:RepNotes.Padding = '8,6'; $Script:RepNotes.FontSize = 13
-    $Script:RepNotes.Background = (Br '#15171C'); $Script:RepNotes.Foreground = (Br '#ECEDEF'); $Script:RepNotes.BorderBrush = (Br '#2A2E36'); $Script:RepNotes.CaretBrush = (Br '#ECEDEF')
+    $Script:RepNotes.Background = (Br '#15171C'); $Script:RepNotes.Foreground = (Br '#ECEDEF'); $Script:RepNotes.BorderBrush = (Br '#40566C'); $Script:RepNotes.CaretBrush = (Br '#ECEDEF')
     [void]$r.Body.Children.Add($Script:RepNotes)
     $rs = New-Spec 'tools' '' 'Rapport d''intervention'
     $rs.CodeFn = {
@@ -5274,11 +5362,11 @@ function Show-Measures {
     if (-not $Script:MeasPanel) { return }
     $Script:MeasData = $Res
     $Script:MeasPanel.Children.Clear()
-    if (-not $Res -or -not $Res.Avant) { [void]$Script:MeasPanel.Children.Add((New-Text 'Aucune mesure de début d''intervention : cliquez sur « Mesurer : début d''intervention ».' 13 '#9298A3' 'Normal' -Wrap)); return }
+    if (-not $Res -or -not $Res.Avant) { [void]$Script:MeasPanel.Children.Add((New-Text 'Aucune mesure de début d''intervention : cliquez sur « Mesurer : début d''intervention ».' 13 '#B3C2D3' 'Normal' -Wrap)); return }
     foreach ($l in (Get-MeasureLines $Res.Avant $Res.Apres)) { [void]$Script:MeasPanel.Children.Add((New-TableRow $Script:MeasCols @($l[0], $l[1], @{ T = $l[2]; C = '#7CE3A1' }))) }
     $when = ''; try { $when = 'Début mesuré le ' + ([datetime]$Res.Avant.Date).ToString('dd/MM/yyyy à HH:mm') } catch {}
     if ($Res.Apres) { try { $when += ' · fin le ' + ([datetime]$Res.Apres.Date).ToString('dd/MM/yyyy à HH:mm') } catch {} }
-    $t = New-Text $when 12 '#9298A3'; $t.Margin = '0,6,0,8'
+    $t = New-Text $when 12 '#B3C2D3'; $t.Margin = '0,6,0,8'
     [void]$Script:MeasPanel.Children.Add($t)
 }
 
@@ -5391,22 +5479,16 @@ $Script:AiTools = @(
     @{ N = 'reparer_image_windows'; L = 'Vérifier et réparer l''image de Windows (DISM)'; E = 'maint'; C = 'Invoke-DISM'; A = @{ 'RestoreHealth' = 'yes' }; K = 'act'; D = 'Vérifie l''image de Windows et la répare si elle est abîmée (Internet nécessaire). À faire avant les fichiers système.' }
     @{ N = 'reparer_fichiers_systeme'; L = 'Réparer les fichiers système (SFC)'; E = 'maint'; C = 'Invoke-SFC'; K = 'act'; D = 'Contrôle et répare les fichiers système de Windows (10 à 30 minutes).' }
     @{ N = 'vider_cache_dns'; L = 'Vider le cache DNS'; E = 'tools'; C = 'Clear-DnsCache'; K = 'act'; D = 'Vide le cache DNS : sites qui ne s''ouvrent plus alors qu''Internet fonctionne.' }
-    @{ N = 'reinitialiser_reseau'; L = 'Réinitialiser le réseau'; E = 'maint'; C = 'Reset-Network'; K = 'act'; D = 'Remet à zéro la pile réseau (Winsock, TCP/IP). Coupe la connexion un instant ; redémarrage conseillé ensuite.' }
     @{ N = 'reparer_windows_update'; L = 'Réparer Windows Update'; E = 'maint'; C = 'Reset-WindowsUpdate'; K = 'act'; D = 'Remet à zéro les composants de Windows Update (mises à jour bloquées ou en échec).' }
-    @{ N = 'services_par_defaut'; L = 'Services essentiels par défaut'; E = 'maint'; C = 'Reset-Services'; K = 'act'; D = 'Remet les services essentiels de Windows à leur démarrage d''origine.' }
     @{ N = 'reparer_wmi'; L = 'Réparer WMI'; E = 'maint'; C = 'Repair-WMI'; K = 'act'; D = 'Vérifie et répare le dépôt WMI (outils d''information système en échec).' }
     @{ N = 'reparer_recherche'; L = 'Réparer Windows Search'; E = 'maint'; C = 'Repair-SearchService'; K = 'act'; D = 'Réinstalle ou réactive la recherche Windows si elle a été désactivée ou supprimée.' }
     @{ N = 'reconstruire_index'; L = 'Reconstruire l''index de recherche'; E = 'maint'; C = 'Reset-Search'; K = 'act'; D = 'Efface et reconstruit l''index : la recherche ne trouve pas des fichiers qui existent.' }
     @{ N = 'reparer_sysmain'; L = 'Réparer SysMain'; E = 'maint'; C = 'Repair-SysMainService'; K = 'act'; D = 'Réinstalle ou réactive SysMain (préchargement des applications).' }
     @{ N = 'reparer_store'; L = 'Réparer le Microsoft Store'; E = 'maint'; C = 'Reset-Store'; K = 'act'; D = 'Vide le cache du Microsoft Store et le réenregistre.' }
-    @{ N = 'nettoyage'; L = 'Nettoyage des fichiers temporaires'; E = 'maint'; C = 'Invoke-Cleanup'; K = 'act'; D = 'Supprime les fichiers temporaires et le cache Internet. Conserve la corbeille et les rapports de panne.' }
-    @{ N = 'vider_file_impression'; L = 'Vider la file d''impression'; E = 'tools'; C = 'Clear-PrintQueue'; K = 'act'; D = 'Supprime les travaux en attente de toutes les imprimantes, tous utilisateurs confondus, puis relance le spouleur.' }
     @{ N = 'redemarrer_audio'; L = 'Redémarrer les services audio'; E = 'tools'; C = 'Restart-AudioServices'; K = 'act'; D = 'Relance les services du son : plus de son, périphérique audio introuvable.' }
     @{ N = 'redemarrer_explorateur'; L = 'Redémarrer l''Explorateur'; E = 'tools'; C = 'Restart-ExplorerShell'; K = 'act'; D = 'Relance la barre des tâches et l''Explorateur figés.' }
     @{ N = 'synchroniser_horloge'; L = 'Synchroniser l''horloge'; E = 'tools'; C = 'Sync-Clock'; K = 'act'; D = 'Remet l''heure à l''heure (erreurs de certificat, sites sécurisés refusés).' }
     @{ N = 'analyse_antivirus'; L = 'Analyse antivirus rapide'; E = 'maint'; C = 'Invoke-DefenderScan'; K = 'act'; D = 'Met à jour Microsoft Defender et lance une analyse rapide.' }
-    @{ N = 'mettre_a_jour_applications'; L = 'Mettre à jour les applications'; E = 'tools'; C = 'Update-WingetApps'; K = 'act'; D = 'Installe les mises à jour des applications (winget).' }
-    @{ N = 'masquer_pilotes_intel_anciens'; L = 'Masquer les pilotes Intel plus anciens'; E = 'tools'; C = 'Hide-IntelWuDowngrades'; K = 'act'; D = 'Empêche Windows Update de réinstaller des pilotes Intel plus anciens que ceux en place.' }
     @{ N = 'point_de_restauration'; L = 'Créer un point de restauration'; E = 'opt'; C = 'New-RestorePoint'; K = 'act'; D = 'Crée un point de restauration système.' }
 )
 $Script:AiToolMap = @{}
@@ -5435,6 +5517,7 @@ function New-AiButton {
     param([string]$Text, [scriptblock]$OnClick, [switch]$Primary)
     $b = New-Object Windows.Controls.Button
     $b.Content = $Text
+    [Windows.Automation.AutomationProperties]::SetName($b,$Text)
     $b.Style = $Script:Window.FindResource($(if ($Primary) { 'BtnPrimary' } else { 'Btn' }))
     $b.Margin = '8,4,0,4'
     $b.Add_Click($OnClick)
@@ -5452,7 +5535,7 @@ function Add-AiBubble {
     $b = New-Object Windows.Controls.Border
     $b.CornerRadius = 12; $b.Padding = '14,10'; $b.Margin = '0,6,0,6'; $b.MaxWidth = 780
     $user = ($Who -eq 'user')
-    $b.Background = (Br $(if ($user) { '#12303D' } else { '#14181E' }))
+    $b.Background = (Br $(if ($user) { '#12303D' } else { '#20374B' }))
     $b.HorizontalAlignment = $(if ($user) { 'Right' } else { 'Left' })
     $tb = New-Object Windows.Controls.TextBox
     $tb.Text = $Text.Trim(); $tb.IsReadOnly = $true; $tb.TextWrapping = 'Wrap'; $tb.BorderThickness = 0
@@ -5462,7 +5545,7 @@ function Add-AiBubble {
 }
 
 function Add-AiNote {
-    param([string]$Text, [string]$Color = '#9298A3')
+    param([string]$Text, [string]$Color = '#B3C2D3')
     $t = New-Text $Text 12.5 $Color 'Normal' -Wrap
     $t.Margin = '4,3,0,3'
     Add-AiBlock $t
@@ -5622,6 +5705,11 @@ function Step-AiPending {
         foreach ($x in @($Script:Ai.Pending)) { Add-AiToolResult $x 'Non exécuté (limite d''étapes).' }
         $Script:Ai.Pending.Clear(); Invoke-AiTurn; return
     }
+    if ($t.K -ne 'read' -and -not $Script:Ai.Diagnosed) {
+        Add-AiToolResult $c 'Diagnostic requis pour cette demande. Lance un contrôle pertinent avant de proposer une réparation.'
+        Step-AiPending
+        return
+    }
     if ($t.K -ne 'read') { Show-AiProposal $c $t; return }
     Invoke-AiTool $c $t
 }
@@ -5655,7 +5743,7 @@ function Resolve-AiProposal {
     $Script:Ai.Proposal = $null
     $Tag.Done = $true
     $Tag.Panel.Children.Remove($Tag.Row)
-    [void]$Tag.Panel.Children.Add((New-Text $(if ($Yes) { 'Autorisé.' } else { 'Refusé.' }) 12.5 '#9298A3'))
+    [void]$Tag.Panel.Children.Add((New-Text $(if ($Yes) { 'Autorisé.' } else { 'Refusé.' }) 12.5 '#B3C2D3'))
     if ($Script:Ai.Stopped) { return }
     if ($Yes) { Invoke-AiTool $Tag.Call $Tag.Tool }
     else { Add-AiToolResult $Tag.Call 'L''utilisateur a refusé cette réparation : ne la relance pas, propose autre chose ou conclus.'; Step-AiPending }
@@ -5667,8 +5755,9 @@ function Invoke-AiTool {
     if ($Tool.K -eq 'act' -and $Tool.E -in @('maint','opt','evt') -and $Tool.N -notin @('point_de_restauration','reparer_recherche','reparer_sysmain')) {
         $code = 'New-RestorePoint; if (-not $Script:RestorePointOk) { throw "Opération annulée avant modification." }' + "`r`n" + $code
     }
+    $Script:Ai.Diagnosed = $false
     $Script:Ai.CurCall = $Call; $Script:Ai.CurTool = $Tool
-    $Script:Ai.CurStep = Add-AiNote ('{0} : {1}…' -f $(if ($Tool.K -eq 'act') { 'Réparation' } else { 'Diagnostic' }), $Tool.L) '#5AD1FF'
+    $Script:Ai.CurStep = Add-AiNote ('{0} : {1}…' -f $(if ($Tool.K -eq 'act') { 'Réparation' } else { 'Diagnostic' }), $Tool.L) '#63E6D1'
     Set-AiStatus ('En cours : ' + $Tool.L)
     $Script:Sync.Capture = [Collections.ArrayList]::Synchronized((New-Object Collections.ArrayList))
     $Script:RecentLines.Clear()
@@ -5691,6 +5780,7 @@ function Complete-AiTool {
         try { $js = ConvertTo-Json -InputObject $Res -Depth 3 -Compress; if ($js.Length -gt 1800) { $js = $js.Substring(0, 1800) + '…' }; $txt += "`nDonnées : " + $js } catch {}
     }
     if ($Script:RunFlags.Fail -gt 0) { $txt = "Des erreurs sont apparues pendant l'outil.`n" + $txt }
+    $Script:Ai.Diagnosed = ($t.K -eq 'read' -and -not $Script:Sync.Cancel -and -not $Script:RunFlags.Fail -and -not $Script:RunFlags.Warn -and $txt.Trim().Length -gt 0)
     if (-not $txt.Trim()) { $txt = 'Terminé, sans message.' }
     if ($Script:Ai.CurStep) { $Script:Ai.CurStep.Text = $Script:Ai.CurStep.Text.TrimEnd('…') + $(if ($Script:RunFlags.Fail -gt 0) { ' : erreurs (voir la console).' } else { ' : fait.' }) }
     Add-AiToolResult $Script:Ai.CurCall $txt
@@ -5710,6 +5800,7 @@ function Send-AiMessage {
     if (-not $Text) { return }
     if ($Script:Ai.Busy -or $Script:Ai.Call -or $Script:Run) { Add-Console 'L''assistant travaille encore : attendez sa réponse ou cliquez sur « Arrêter ».' 'Yellow'; return }
     if (-not (Get-AiProvider)) { Add-AiNote 'L''assistant n''est pas encore installé : cliquez sur « Vérifier », puis « Installer » dans la carte ci-dessus.' '#F5B94A'; return }
+    $Script:Ai.Diagnosed = $false
     $Script:Ai.Stopped = $false; $Script:Ai.Steps = 0; $Script:Ai.CurStep = $null; $Script:Ai.Busy = $true
     Add-AiBubble 'user' $Text
     [void]$Script:Ai.Hist.Add(@{ role = 'user'; content = $Text })
@@ -5772,7 +5863,7 @@ function Build-Assistant {
     $p = New-Page 'ai' 'Assistant IA' 'Décrivez le problème comme à un technicien : l''assistant lance les diagnostics de la Toolbox, explique ce qu''il trouve et propose les réparations. Il ne peut utiliser que les outils de la Toolbox et demande votre accord avant toute modification. Le modèle tourne sur ce PC. Certains outils, comme Windows Update, utilisent Internet.'
 
     $ic = New-Card 'Installation de l''IA locale' 'Moteur llama.cpp (libre, MIT) et un modèle au choix : LFM3 1,7B (Liquid AI, licence LFM Open) ou Qwen3.5 4B / 9B (Apache 2.0), téléchargés une seule fois depuis GitHub et Hugging Face, empreintes SHA-256 vérifiées. Ensuite, tout fonctionne hors ligne. Le moteur ne tourne que pendant que la Toolbox est ouverte.' 'Optionnel' 'n'
-    $Script:AiSetupNote = New-Text 'Cliquez sur « Vérifier ».' 13 '#9298A3' 'Normal' -Wrap
+    $Script:AiSetupNote = New-Text 'Cliquez sur « Vérifier ».' 13 '#B3C2D3' 'Normal' -Wrap
     $Script:AiSetupNote.Margin = '0,8,0,4'
     [void]$ic.Body.Children.Add($Script:AiSetupNote)
     $w = New-Object Windows.Controls.WrapPanel
@@ -5799,7 +5890,7 @@ function Build-Assistant {
     $Script:AiStatus.Margin = '0,4,0,6'
     [void]$cc.Body.Children.Add($Script:AiStatus)
     $frame = New-Object Windows.Controls.Border
-    $frame.Background = (Br '#0A0C0F'); $frame.BorderBrush = (Br '#1D2026'); $frame.BorderThickness = 1; $frame.CornerRadius = 10; $frame.Padding = '12,8'
+    $frame.Background = (Br '#0A0C0F'); $frame.BorderBrush = (Br '#293F54'); $frame.BorderThickness = 1; $frame.CornerRadius = 10; $frame.Padding = '12,8'
     $Script:AiScroll = New-Object Windows.Controls.ScrollViewer
     $Script:AiScroll.Height = 430; $Script:AiScroll.VerticalScrollBarVisibility = 'Auto'
     $Script:AiChat = New-Object Windows.Controls.StackPanel
@@ -5812,8 +5903,8 @@ function Build-Assistant {
     $c2 = New-Object Windows.Controls.ColumnDefinition; $c2.Width = [Windows.GridLength]::Auto
     [void]$g.ColumnDefinitions.Add($c1); [void]$g.ColumnDefinitions.Add($c2)
     $Script:AiInput = New-Object Windows.Controls.TextBox
-    $Script:AiInput.Background = (Br '#14181E'); $Script:AiInput.Foreground = (Br '#ECEDEF'); $Script:AiInput.CaretBrush = (Br '#ECEDEF')
-    $Script:AiInput.BorderBrush = (Br '#2A2E36'); $Script:AiInput.Padding = '10,8'; $Script:AiInput.FontSize = 14; $Script:AiInput.TextWrapping = 'Wrap'; $Script:AiInput.MaxHeight = 120
+    $Script:AiInput.Background = (Br '#20374B'); $Script:AiInput.Foreground = (Br '#ECEDEF'); $Script:AiInput.CaretBrush = (Br '#ECEDEF')
+    $Script:AiInput.BorderBrush = (Br '#40566C'); $Script:AiInput.Padding = '10,8'; $Script:AiInput.FontSize = 14; $Script:AiInput.TextWrapping = 'Wrap'; $Script:AiInput.MaxHeight = 120
     $Script:AiInput.VerticalContentAlignment = 'Center'
     $Script:AiInput.ToolTip = 'Décrivez le problème puis appuyez sur Entrée (Maj+Entrée : nouvelle ligne).'
     $Script:AiInput.Add_PreviewKeyDown({
@@ -5847,9 +5938,9 @@ try {
     # Sections ; chaque onglet est une page (clé de page, libellé).
     Add-Section 'home' 'Accueil' ([string][char]0xE80F) @(@('dash', 'Vue d''ensemble'), @('summary', 'Résumé pour le client'))
     Add-Section 'ai' 'Assistant IA' ([string][char]0xE8F2) @(, @('ai', 'Assistant de dépannage'))
-    Add-Section 'repair' 'Réparer' ([string][char]0xE90F) @(@('events', 'Réparation automatique'), @('maint', 'Réparer Windows'), @('care', 'Dépannage et diagnostic'))
-    Add-Section 'optim' 'Optimisation et confidentialité' ([string][char]0xE945) @(@('gaming', 'Jeux et alimentation'), @('net', 'Réseau et DNS'), @('sys', 'Stockage'), @('priv', 'Confidentialité'), @('privfw', 'Pare-feu'))
-    Add-Section 'perso' 'Personnalisation et divers' ([string][char]0xE771) @(@('boot', 'Démarrage'), @('photos', 'Doublons de photos'), @('display', 'Affichage et OLED'), @('ui', 'Interface et Explorateur'), @('winset', 'Mises à jour et sécurité'))
+    Add-Section 'repair' 'Réparer' ([string][char]0xE90F) @(@('events', 'Erreurs Windows'), @('maint', 'Réparer Windows'), @('care', 'Dépannage et diagnostic'))
+    Add-Section 'optim' 'Performances et vie privée' ([string][char]0xE945) @(@('gaming', 'Jeux et alimentation'), @('net', 'Réseau et DNS'), @('sys', 'Stockage'), @('priv', 'Confidentialité'), @('privfw', 'Pare-feu'))
+    Add-Section 'perso' 'Personnalisation' ([string][char]0xE771) @(@('boot', 'Démarrage'), @('photos', 'Doublons de photos'), @('display', 'Affichage et OLED'), @('ui', 'Interface et Explorateur'), @('winset', 'Mises à jour et sécurité'))
     Add-Section 'print' 'Imprimantes' ([string][char]0xE749) @(@('printers', 'Blocages et nettoyage'), @('prndrv', 'Pilotes'))
     Add-Section 'soft' 'Logiciels et pilotes' ([string][char]0xE71D) @(@('apps', 'Applications'), @('drivers', 'Pilotes'))
     Add-Section 'backup' 'Fichiers et restauration' ([string][char]0xE81C) @(@('files', 'Sauvegarde des fichiers'), @('history', 'Historique'), @('journal', 'Journal et points de restauration'))
@@ -5978,7 +6069,7 @@ if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') {
                 $root.Measure([Windows.Size]::new($w, $h)); $root.Arrange([Windows.Rect]::new(0, 0, $w, $h)); $root.UpdateLayout()
                 $Script:Window.Dispatcher.Invoke([Action] {}, [Windows.Threading.DispatcherPriority]::ContextIdle)
                 $dv = New-Object Windows.Media.DrawingVisual
-                $dc = $dv.RenderOpen(); $dc.DrawRectangle((Br '#050506'), $null, [Windows.Rect]::new(0, 0, $w, $h)); $dc.Close()
+                $dc = $dv.RenderOpen(); $dc.DrawRectangle((Br '#08111C'), $null, [Windows.Rect]::new(0, 0, $w, $h)); $dc.Close()
                 $bmp = New-Object Windows.Media.Imaging.RenderTargetBitmap($w, $h, 96, 96, [Windows.Media.PixelFormats]::Pbgra32)
                 $bmp.Render($dv); $bmp.Render($root)
                 $enc = New-Object Windows.Media.Imaging.PngBitmapEncoder
@@ -5991,13 +6082,14 @@ if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') {
         exit 0
     }
     try {
+        T 'Guide local' ($Script:Guide.Input.MaxLength -eq 180 -and $Script:Guide.Apply.Visibility -eq 'Collapsed' -and @($Script:Routes | Where-Object { -not $Script:Pages.ContainsKey($_.Page) }).Count -eq 0)
         T 'PowerShell' $true ($PSVersionTable.PSVersion.ToString())
         T 'Moteurs chargés' (-not $Script:EngineError) ([string]$Script:EngineError)
         T 'Catalogues' (-not $Script:CatalogError -and $Script:TweakCatalog.Count -gt 50 -and $Script:AppCatalog.Count -gt 300) ("réglages={0} apps={1} {2}" -f $Script:TweakCatalog.Count, $Script:AppCatalog.Count, $Script:CatalogError)
         T 'Pages' ($Script:Pages.Count -ge 15 -and $Script:Sections.Count -eq 8 -and -not $Script:Pages.ContainsKey('registry') -and -not $Script:Pages.ContainsKey('tools') -and $Script:Pages.ContainsKey('privfw') -and $Script:Pages.ContainsKey('prndrv')) ("pages={0} onglets={1} sections={2}" -f $Script:Pages.Count, $Script:NavItems.Count, $Script:Sections.Count)
         foreach ($k in @($Script:Pages.Keys | Sort-Object)) { if (-not $Script:NavItems.ContainsKey($k)) { T "Navigation $k" $false 'page sans onglet' } }
         $miss = @($Script:AiTools | Where-Object { $Script:EngineCode[$_.E] -notmatch ('(?m)^function ' + [regex]::Escape((([string]$_.C) -split ' ')[0]) + '\b') } | ForEach-Object { $_.N })
-        T 'Assistant IA : outils reliés aux moteurs' ($miss.Count -eq 0 -and $Script:AiTools.Count -ge 30 -and @($Script:AiToolDefs).Count -eq $Script:AiTools.Count) $(if ($miss) { 'absents : ' + ($miss -join ', ') } else { "{0} outils" -f $Script:AiTools.Count })
+        T 'Assistant IA : outils reliés aux moteurs' ($miss.Count -eq 0 -and $Script:AiTools.Count -eq 29 -and @($Script:AiToolDefs).Count -eq $Script:AiTools.Count) $(if ($miss) { 'absents : ' + ($miss -join ', ') } else { "{0} outils" -f $Script:AiTools.Count })
         $j = ConvertTo-Json -InputObject @{ tools = $Script:AiToolDefs } -Depth 8 -Compress
         T 'Assistant IA : définitions JSON' ($j -match '"name":"reparer_fichiers_systeme"' -and $j -match '"properties":\{\}') ("{0} caractères" -f $j.Length)
         foreach ($k in @($Script:NavItems.Keys | Sort-Object)) { if (-not $Script:Pages.ContainsKey($k)) { T "Navigation $k" $false 'onglet sans page' } }

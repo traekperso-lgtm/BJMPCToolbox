@@ -18,7 +18,7 @@ $Script:ReglagesVersion = '1.2'
 
 $Script:TweakCatalog = @(
     @{
-        Id = 'tel_win'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'tel_win'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Télémétrie Windows au niveau minimal'
         Desc = 'Stratégies DataCollection, journaux et vidages limités, inventaire des applications (AppCompat), enregistreur DiagTrack, programme d''amélioration (CEIP), services et tâches de collecte (Appraiser, inventaire de l''appareil, OneSettings, CEIP, disque, retours). Windows Famille et Pro ramènent la stratégie « aucune » au niveau « Requis » : c''est le service DiagTrack, désactivé ici, qui envoie ces données. Seules les éditions Entreprise et Éducation respectent « aucune ».'
         Fn = ''
@@ -68,7 +68,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_wer'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'tel_wer'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Rapports d''erreurs : ne plus les envoyer à Microsoft'
         Desc = 'Désactive l''envoi des rapports de plantage. Les journaux et vidages mémoire locaux restent disponibles pour diagnostiquer un écran bleu.'
         Fn = ''
@@ -86,7 +86,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_activity'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'tel_activity'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Historique d''activité et suivi des applications lancées'
         Desc = 'Désactive la chronologie d''activité, sa synchronisation, et le suivi des programmes les plus utilisés dans le menu Démarrer.'
         Fn = ''
@@ -103,7 +103,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_feedback'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'tel_feedback'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Demandes d''avis Windows (Feedback)'
         Desc = 'Supprime les notifications qui demandent de donner son avis sur Windows.'
         Fn = ''
@@ -114,7 +114,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_input'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'tel_input'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Saisie et écriture manuscrite : aucune collecte'
         Desc = 'Empêche la collecte implicite de ce que vous tapez ou écrivez, et les rapports d''erreurs de reconnaissance d''écriture.'
         Fn = ''
@@ -135,7 +135,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_media'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'tel_media'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Windows Media : DRM en ligne et métadonnées'
         Desc = 'Bloque l''accès Internet du DRM Windows Media et la récupération automatique des informations de CD, musiques et radios.'
         Fn = ''
@@ -152,7 +152,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_netcomm'; Group = 'Télémétrie et diagnostics'; Risk = 'safe'; Default = $true; Reboot = $true
+        Id = 'tel_netcomm'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $true
         Label = 'Connexions de fond de Windows vers Microsoft'
         Desc = 'Liste Microsoft « connexions des composants de Windows » : images des appareils, polices téléchargées à la demande, cartes hors connexion, modèle de santé des disques, validation de licence KMS en ligne, OneDrive avant l''ouverture de session, installation à distance depuis le site du Store, synchronisation des SMS, rapport de l''outil de suppression de logiciels malveillants, astuces en ligne des Paramètres, liens et assistants en ligne d''anciens composants. Aucun effet visible au quotidien.'
         Fn = ''
@@ -251,7 +251,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ads_all'; Group = 'Publicités, recherche et suggestions'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ads_all'; Group = 'Publicités, recherche et suggestions'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Publicités ciblées, contenus sponsorisés et applications suggérées'
         Desc = 'Identifiant publicitaire, expériences personnalisées, suggestions du menu Démarrer et des Paramètres, installation automatique d''applications sponsorisées.'
         Fn = ''
@@ -310,7 +310,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'search_web'; Group = 'Publicités, recherche et suggestions'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'search_web'; Group = 'Publicités, recherche et suggestions'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Recherche Windows : sans Bing, sans cloud'
         Desc = 'La recherche du menu Démarrer ne consulte plus Internet, la localisation ni le compte Microsoft. L''index local des fichiers est conservé.'
         Fn = ''
@@ -341,7 +341,7 @@ $Script:TweakCatalog = @(
     },
     # Retiré en 2.0 : 'maps' (cartes hors connexion). L'application Cartes de Windows a été retirée par Microsoft en 2025.
     @{
-        Id = 'ai_copilot'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ai_copilot'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Copilot : masquer le bouton et appliquer la stratégie'
         Desc = 'Depuis Windows 11 24H2, Copilot est une application : pour la retirer complètement, utilisez la liste des applications préinstallées (page Applications). La stratégie couvre les versions antérieures.'
         Fn = ''
@@ -357,7 +357,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ai_recall'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ai_recall'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Recall et analyse des données par l''IA'
         Desc = 'Bloque l''analyse IA de l''activité et désactive la fonctionnalité Recall si elle est présente (PC Copilot+ uniquement).'
         Fn = ''
@@ -372,7 +372,7 @@ $Script:TweakCatalog = @(
         Feat = @(,@('feature', 'Recall'))
     },
     @{
-        Id = 'ai_clicktodo'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ai_clicktodo'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Click to Do, agent des Paramètres et IA de Paint'
         Desc = 'Click to Do (analyse de ce qui est à l''écran), recherche par agent IA dans les Paramètres, Cocréateur, Remplissage génératif et Image Creator dans Paint. Sans effet sur un PC qui n''a pas ces fonctions.'
         Fn = ''
@@ -390,7 +390,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ai_notepad'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ai_notepad'; Group = 'IA et Copilot'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Bloc-notes : fonctions IA (Réécrire)'
         Desc = 'Retire les fonctions d''intelligence artificielle du Bloc-notes.'
         Fn = ''
@@ -404,7 +404,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_edge'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'app_edge'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Edge : retirer les fonctions superflues (stratégies)'
         Desc = 'Désactive recommandations, boutique, collections, achats, barre latérale, démarrage anticipé, fonctionnement en arrière-plan, fil d''actualités du nouvel onglet, lecture des pages par Copilot, suggestions de recherche envoyées à chaque frappe et télémétrie. Edge affichera « géré par votre organisation » : c''est normal avec les stratégies.'
         Fn = ''
@@ -444,7 +444,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_brave'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'app_brave'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Brave : retirer Rewards, Wallet, Chat IA et télémétrie'
         Desc = 'Appliqué seulement si Brave est installé.'
         Fn = ''
@@ -460,7 +460,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_office'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'app_office'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Microsoft Office : télémétrie'
         Desc = 'Appliqué seulement si Office a déjà été utilisé sur ce compte.'
         Fn = ''
@@ -500,7 +500,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_nvidia'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'app_nvidia'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'NVIDIA : télémétrie'
         Desc = 'Désactive la collecte NVIDIA et ses tâches planifiées. Le pilote graphique et l''application NVIDIA ne sont pas touchés. Appliqué seulement si un pilote NVIDIA est installé.'
         Fn = ''
@@ -521,7 +521,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_vs'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'app_vs'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Visual Studio : télémétrie et retours'
         Desc = 'Appliqué seulement si Visual Studio est installé.'
         Fn = ''
@@ -545,7 +545,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_ccleaner'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'app_ccleaner'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'CCleaner : surveillance et télémétrie'
         Desc = 'Appliqué seulement si CCleaner est installé.'
         Fn = ''
@@ -569,7 +569,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'app_dev'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $true; Reboot = $true
+        Id = 'app_dev'; Group = 'Navigateurs et logiciels tiers'; Risk = 'safe'; Default = $false; Reboot = $true
         Label = 'PowerShell et .NET : télémétrie désactivée'
         Desc = 'Variables d''environnement système POWERSHELL_TELEMETRY_OPTOUT et DOTNET_CLI_TELEMETRY_OPTOUT. Effet à la prochaine ouverture de session.'
         Fn = ''
@@ -643,7 +643,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_contacts'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_contacts'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Contacts'
         Desc = ''
         Fn = ''
@@ -654,7 +654,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_calendar'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_calendar'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Calendrier'
         Desc = ''
         Fn = ''
@@ -665,7 +665,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_calls'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_calls'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Historique des appels'
         Desc = ''
         Fn = ''
@@ -676,7 +676,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_messages'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_messages'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Messagerie (SMS/MMS)'
         Desc = ''
         Fn = ''
@@ -687,7 +687,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_email'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_email'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Courrier électronique'
         Desc = ''
         Fn = ''
@@ -698,7 +698,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_tasks'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_tasks'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Tâches'
         Desc = ''
         Fn = ''
@@ -709,7 +709,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_notif'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_notif'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Accès aux notifications'
         Desc = 'Empêche les applications de lire vos notifications.'
         Fn = ''
@@ -720,7 +720,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_diag'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_diag'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Diagnostics des applications'
         Desc = 'Empêche les applications de lire les informations des autres applications.'
         Fn = ''
@@ -731,7 +731,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_motion'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_motion'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Mouvement et activité'
         Desc = ''
         Fn = ''
@@ -767,7 +767,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_ai'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_ai'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Modèles d''IA du système'
         Desc = ''
         Fn = ''
@@ -778,7 +778,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_voice'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_voice'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Activation vocale des applications'
         Desc = ''
         Fn = ''
@@ -789,7 +789,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_trusted'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_trusted'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Appareils de confiance'
         Desc = ''
         Fn = ''
@@ -800,7 +800,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'perm_phone'; Group = 'Autorisations des applications'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'perm_phone'; Group = 'Autorisations des applications'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Téléphone (stratégie)'
         Desc = 'Refuse aux applications l''accès aux appels téléphoniques.'
         Fn = ''
@@ -811,7 +811,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ui_endtask'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ui_endtask'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Terminer la tâche dans le menu de la barre des tâches'
         Desc = 'Clic droit sur une application de la barre des tâches : « Terminer la tâche ».'
         Fn = ''
@@ -844,7 +844,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ui_fileext'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ui_fileext'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Afficher les extensions de fichiers'
         Desc = 'Évite d''ouvrir par erreur un fichier piégé (facture.pdf.exe) et facilite le dépannage.'
         Fn = ''
@@ -855,7 +855,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ui_startdelay'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ui_startdelay'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Applications de démarrage sans délai artificiel'
         Desc = 'Supprime l''attente que Windows impose avant de lancer les programmes de démarrage. Effet à la prochaine session.'
         Fn = ''
@@ -964,7 +964,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ui_sticky'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ui_sticky'; Group = 'Interface et Explorateur'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Touches rémanentes : plus de fenêtre au 5e appui sur Maj'
         Desc = ''
         Fn = ''
@@ -986,7 +986,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ui_bsod'; Group = 'Démarrage et diagnostic'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ui_bsod'; Group = 'Démarrage et diagnostic'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Écran bleu détaillé'
         Desc = 'Affiche les paramètres du code d''arrêt (utile pour le diagnostic).'
         Fn = ''
@@ -997,7 +997,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'ui_verbose'; Group = 'Démarrage et diagnostic'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'ui_verbose'; Group = 'Démarrage et diagnostic'; Risk = 'safe'; Default = $false; Reboot = $false
         Label = 'Messages détaillés à l''ouverture et à la fermeture de session'
         Desc = 'Affiche ce que Windows est en train de faire plutôt que « Veuillez patienter ».'
         Fn = ''
@@ -1045,7 +1045,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'upd_defer'; Group = 'Mises à jour Windows'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'upd_defer'; Group = 'Mises à jour Windows'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Reporter les mises à jour de fonctionnalités d''un an'
         Desc = 'Les mises à jour de sécurité et de qualité continuent d''être installées normalement. Seules les grandes versions (24H2, 25H2…) sont retardées.'
         Fn = ''
@@ -1059,7 +1059,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'upd_do'; Group = 'Mises à jour Windows'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'upd_do'; Group = 'Mises à jour Windows'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Optimisation de la distribution : pas de partage entre PC'
         Desc = 'Mode « HTTP seul » : Windows ne partage plus les mises à jour avec d''autres PC d''Internet.'
         Fn = ''
@@ -1106,7 +1106,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'sec_defender'; Group = 'Sécurité'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'sec_defender'; Group = 'Sécurité'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Defender : limiter l''analyse à 25 % du processeur'
         Desc = 'Les analyses planifiées gênent moins. La protection en temps réel n''est pas modifiée.'
         Fn = ''
@@ -1117,7 +1117,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'sec_lockcam'; Group = 'Sécurité'; Risk = 'safe'; Default = $true; Reboot = $false
+        Id = 'sec_lockcam'; Group = 'Sécurité'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Caméra de l''écran de verrouillage désactivée'
         Desc = ''
         Fn = ''
@@ -1128,7 +1128,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'sec_wpbt'; Group = 'Sécurité'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'sec_wpbt'; Group = 'Sécurité'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Empêcher le BIOS d''installer des logiciels dans Windows (WPBT)'
         Desc = 'Bloque l''exécution des programmes injectés par le firmware au démarrage. Certains fabricants (ASUS Armoury Crate) s''installent ainsi : cela ne les empêche pas de fonctionner une fois installés.'
         Fn = ''
@@ -1166,7 +1166,7 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'sec_ipv4'; Group = 'Pile réseau'; Risk = 'safe'; Default = $false; Reboot = $true
+        Id = 'sec_ipv4'; Group = 'Pile réseau'; Risk = 'warn'; Default = $false; Reboot = $true
         Label = 'Préférer IPv4 à IPv6'
         Desc = 'Windows essaie IPv4 en premier. IPv6 reste actif (c''est la méthode recommandée plutôt que de le désactiver).'
         Fn = ''
@@ -1178,7 +1178,7 @@ $Script:TweakCatalog = @(
     },
     # Retiré en 2.0 : 'feat_ie'. Internet Explorer n'existe plus comme composant de Windows 11.
     @{
-        Id = 'feat_fax'; Group = 'Fonctionnalités Windows facultatives'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'feat_fax'; Group = 'Fonctionnalités Windows facultatives'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Télécopie et numérisation Windows'
         Desc = ''
         Fn = ''
@@ -1189,7 +1189,7 @@ $Script:TweakCatalog = @(
         Feat = @(,@('feature', 'FaxServicesClientPackage'))
     },
     @{
-        Id = 'feat_wmp'; Group = 'Fonctionnalités Windows facultatives'; Risk = 'safe'; Default = $false; Reboot = $false
+        Id = 'feat_wmp'; Group = 'Fonctionnalités Windows facultatives'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Windows Media Player (version héritée)'
         Desc = 'Retire l''ancien lecteur. Le nouveau lecteur multimédia n''est pas concerné. Réactivation depuis le Journal (nécessite Internet).'
         Fn = ''

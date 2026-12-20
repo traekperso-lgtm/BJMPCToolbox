@@ -73,8 +73,15 @@ try {
     $label=$null; $seq=13
     Check 'Nouvel identifiant et libellé conformes' (New-DriverRestorePoint)
     $Run=$null; $called=0; $proposed=0
-    $Ai=@{Pending=(New-Object Collections.ArrayList);Auto=$true;Stopped=$false;Steps=0}
+    $Ai=@{Pending=(New-Object Collections.ArrayList);Diagnosed=$false;Auto=$true;Stopped=$false;Steps=0}
     $AiToolMap=@{action=@{K='act';Safe=$true};diag=@{K='read'}}
+    function Add-AiToolResult { $script:denied++ }
+    function Invoke-AiTurn { }
+    $denied=0
+    [void]$Ai.Pending.Add(@{function=@{name='action'}})
+    Step-AiPending
+    Check 'Action IA sans diagnostic refusée' ($denied -eq 1 -and $called -eq 0 -and $proposed -eq 0)
+    $Ai.Diagnosed=$true
     foreach ($n in 'action','diag') {
         [void]$Ai.Pending.Add(@{function=@{name=$n}})
         Step-AiPending
@@ -183,6 +190,46 @@ try {
         if ($case -eq 'erreur') { $out.Add('ECHEC  contrôle additionnel') }
         . $validator
         Check ("Verdict du rapport simulé, cas " + $case) (($out -contains 'BJMPC_SELFTEST_OK') -eq ($case -eq 'complet'))
+    }
+    $ui = [IO.File]::ReadAllText((Join-Path $root 'BJMPC-Toolbox.ps1'))
+    $routesBlock = [regex]::Match($ui,'(?ms)^\$Script:Routes = @\(.*?^\)').Value
+    . ([scriptblock]::Create($routesBlock))
+    . ([scriptblock]::Create($functions['Find-GuideRoute']))
+    Check 'Guide audio' ((Find-GuideRoute 'Plus de son').Service -eq 'Audiosrv')
+    Check 'Guide impression' ((Find-GuideRoute 'Mon imprimante').Service -eq 'Spooler')
+    Check 'Guide recherche' ((Find-GuideRoute 'indexation').Service -eq 'WSearch')
+    Check 'Demandes ambiguës séparées' (@(Find-GuideRoute 'imprimante bloquée').Count -eq 1 -and @(Find-GuideRoute 'son et imprimante').Count -eq 2)
+    Check 'Entrée inconnue ignorée' (@(Find-GuideRoute 'Stop-Service *').Count -eq 0)
+    Check 'Surveillance passive' ($ui -notmatch 'Start-EventAutoFix|AutoPending|AutoCheck')
+    Check 'Pas de réinitialisation généralisée' ($functions['Reset-Network'] -notmatch 'netcfg|advfirewall|proxy|release|renew')
+    Check 'Copies et transferts préservés' ($functions['Reset-WindowsUpdate'] -notmatch 'Remove-Item|qmgr')
+    Check 'Nettoyage limité' ($functions['Invoke-Cleanup'] -notmatch '-Recurse|env:TEMP' -and $functions['Invoke-Cleanup'] -match 'ReparsePoint')
+    Check 'Catalogue sans présélection' ([IO.File]::ReadAllText((Join-Path $root 'BJMPC-Reglages-Win11.ps1')) -notmatch 'Default = \$true')
+    & {
+        . ([scriptblock]::Create($functions['Invoke-GuidedService']))
+        $mockSvc = @{Status='Stopped';StartType='Automatic';Starts=0}
+        function Get-Service($Name,$ErrorAction) {
+            $s=[pscustomobject]$mockSvc
+            $s | Add-Member ScriptMethod WaitForStatus { }
+            $s
+        }
+        function Start-Service($Name,$ErrorAction) { $mockSvc.Starts++; $mockSvc.Status='Running' }
+        Invoke-GuidedService -Name Audiosrv
+        Check 'Analyse sans démarrage' ($Sync.Result.Eligible -and $mockSvc.Starts -eq 0)
+        foreach ($mode in 'Manual','Disabled') {
+            $mockSvc.StartType=$mode
+            $blocked=$false
+            try { Invoke-GuidedService -Name Audiosrv -Apply } catch { $blocked=$true }
+            Check "Refus $mode" ($blocked -and $mockSvc.Starts -eq 0)
+        }
+        $mockSvc.StartType='Automatic'
+        Invoke-GuidedService -Name Audiosrv -Apply
+        Check 'Démarrage vérifié' ($Sync.Result.Started -and $mockSvc.Starts -eq 1)
+        foreach ($name in 'Audiosrv','WinDefend') {
+            $blocked=$false
+            try { Invoke-GuidedService -Name $name -Apply } catch { $blocked=$true }
+            Check "Refus de relance ou hors liste $name" ($blocked -and $mockSvc.Starts -eq 1)
+        }
     }
     "Total : $count contrôles réussis"
 } finally { [IO.Directory]::Delete($scratch,$true) }
