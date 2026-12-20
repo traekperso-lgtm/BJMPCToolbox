@@ -1,10 +1,12 @@
-﻿BJMPC Toolbox 3.3.3 - interface graphique (Windows 11)
+﻿BJMPC Toolbox 3.4.0 - interface graphique (Windows 11)
 =====================================================
 
-VERSION DE TEST 3.3.3 - VM jetable uniquement. Aucune diffusion client.
+VERSION DE TEST 3.4.0 - VM jetable uniquement. Aucune diffusion client.
 Bascule NVMe et installation des mises a jour de la Toolbox suspendues.
 Accord pour chaque reparation IA. Corbeille du miroir sans purge automatique.
 Verifier separement le script des sauvegardes deja programmees.
+Accueil - Ctrl + K ouvre le guide local. Tapez un seul symptome.
+Aucun demarrage de service sans confirmation. Verifiez ensuite le symptome.
 Les notes ci-dessous concernent les versions precedentes.
 
 NOUVEAUTES 3.3.2

@@ -231,5 +231,33 @@ try {
             Check "Refus de relance ou hors liste $name" ($blocked -and $mockSvc.Starts -eq 1)
         }
     }
+    & {
+        . ([scriptblock]::Create($functions['Reset-WindowsUpdate']))
+        $probe=@{ Calls=@(); Restored=$false; Broken=$false }
+        function Get-Service($Name,$ErrorAction) {
+            @{ Status=$(if ($Name -eq 'bits') { 'Stopped' } else { 'Running' }) }
+        }
+        function Stop-Service($Name,$ErrorAction) { $probe.Calls += "-$Name" }
+        function Start-Service($Name,$ErrorAction) { $probe.Calls += "+$Name" }
+        function Test-Path($LiteralPath,$PathType,$ErrorAction) { $true }
+        function Rename-Item($LiteralPath,$NewName,$ErrorAction) {
+            if ($LiteralPath -match 'catroot2$') { throw 'Échec simulé' }
+            if ($LiteralPath -match 'SoftwareDistribution.bak_') { $probe.Restored=$true }
+        }
+        try { Reset-WindowsUpdate } catch { $probe.Broken=$true }
+        Check 'Échec de renommage, première copie restaurée' ($probe.Restored -and $probe.Broken)
+        Check 'Seuls les services actifs redémarrent' (($probe.Calls -join ',') -eq '-wuauserv,-cryptsvc,+cryptsvc,+wuauserv')
+    }
+    & {
+        . ([scriptblock]::Create($functions['Reset-Network']))
+        $probe=@{ Consent=$false; Calls=0; Error=$false }
+        function Confirm-Action { $probe.Consent }
+        function Invoke-Native { $probe.Calls++; $script:LastNativeCode=1 }
+        Reset-Network
+        Check 'Refus réseau sans commande' ($probe.Calls -eq 0)
+        $probe.Consent=$true
+        try { Reset-Network } catch { $probe.Error=$true }
+        Check 'Échec réseau sans seconde commande' ($probe.Error -and $probe.Calls -eq 1)
+    }
     "Total : $count contrôles réussis"
 } finally { [IO.Directory]::Delete($scratch,$true) }

@@ -188,21 +188,6 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'tel_samples'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
-        Label = 'Defender : ne plus envoyer de fichiers à Microsoft'
-        Desc = 'Plus d''envoi automatique d''échantillons ni de rapports Watson. La protection cloud de Defender reste active (elle reconnaît les nouveaux virus) : la couper retirerait une vraie protection. Windows Sécurité peut afficher un avertissement jaune à ignorer. Si la protection contre les falsifications est active, Defender peut ignorer ce réglage.'
-        Fn = ''
-        Needs = @()
-        Reg = @(
-            @('HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Spynet', 'SubmitSamplesConsent', 2, 'DWord'),
-            @('HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Reporting', 'DisableGenericRePorts', 1, 'DWord'),
-            @('HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Reporting', 'DisableEnhancedNotifications', 1, 'DWord')
-        )
-        Svc = @()
-        Task = @()
-        Feat = @()
-    },
-    @{
         Id = 'tel_cdp'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Partage entre appareils : Mobile connecté, presse-papiers dans le cloud, reprise d''activité'
         Desc = 'Coupe les échanges avec le compte Microsoft pour relier ce PC au téléphone et aux autres PC. Mobile connecté, le Partage de proximité et le presse-papiers synchronisé cessent de fonctionner. L''historique local du presse-papiers (Win+V) reste disponible.'
@@ -224,17 +209,6 @@ $Script:TweakCatalog = @(
         Fn = ''
         Needs = @()
         Reg = @(,@('HKLM:\SOFTWARE\Policies\Microsoft\FindMyDevice', 'AllowFindMyDevice', 0, 'DWord'))
-        Svc = @()
-        Task = @()
-        Feat = @()
-    },
-    @{
-        Id = 'tel_ncsi'; Group = 'Télémétrie et diagnostics'; Risk = 'warn'; Default = $false; Reboot = $true
-        Label = 'Test de connexion Internet de Windows (msftconnecttest.com)'
-        Desc = 'Windows ne contacte plus Microsoft pour savoir si Internet répond. En contrepartie, l''icône réseau peut afficher « Pas d''accès Internet », certaines applications (Store, Office) peuvent se croire hors ligne et la page de connexion des Wi-Fi d''hôtel ou de gare ne s''ouvre plus seule. Pour un utilisateur averti.'
-        Fn = ''
-        Needs = @()
-        Reg = @(,@('HKLM:\SOFTWARE\Policies\Microsoft\Windows\NetworkConnectivityStatusIndicator', 'NoActiveProbe', 1, 'DWord'))
         Svc = @()
         Task = @()
         Feat = @()
@@ -1084,28 +1058,6 @@ $Script:TweakCatalog = @(
         Feat = @()
     },
     @{
-        Id = 'upd_store'; Group = 'Mises à jour Windows'; Risk = 'warn'; Default = $false; Reboot = $false
-        Label = 'Mises à jour automatiques du Microsoft Store désactivées'
-        Desc = 'Les applications du Store ne seront plus mises à jour seules (winget peut s''en charger).'
-        Fn = ''
-        Needs = @()
-        Reg = @(,@('HKLM:\SOFTWARE\Policies\Microsoft\WindowsStore', 'AutoDownload', 2, 'DWord'))
-        Svc = @()
-        Task = @()
-        Feat = @()
-    },
-    @{
-        Id = 'upd_pause'; Group = 'Mises à jour Windows'; Risk = 'warn'; Default = $false; Reboot = $false
-        Label = 'Prolonger la durée maximale de suspension à 20 ans'
-        Desc = 'Ne suspend rien en soi : permet seulement de suspendre ensuite les mises à jour pour plus de 5 semaines. À éviter sur un PC connecté.'
-        Fn = ''
-        Needs = @()
-        Reg = @(,@('HKLM:\SOFTWARE\Microsoft\WindowsUpdate\UX\Settings', 'FlightSettingsMaxPauseDays', 7300, 'DWord'))
-        Svc = @()
-        Task = @()
-        Feat = @()
-    },
-    @{
         Id = 'sec_defender'; Group = 'Sécurité'; Risk = 'warn'; Default = $false; Reboot = $false
         Label = 'Defender : limiter l''analyse à 25 % du processeur'
         Desc = 'Les analyses planifiées gênent moins. La protection en temps réel n''est pas modifiée.'
@@ -1134,17 +1086,6 @@ $Script:TweakCatalog = @(
         Fn = ''
         Needs = @()
         Reg = @(,@('HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager', 'DisableWpbtExecution', 1, 'DWord'))
-        Svc = @()
-        Task = @()
-        Feat = @()
-    },
-    @{
-        Id = 'sec_bitlocker'; Group = 'Sécurité'; Risk = 'warn'; Default = $false; Reboot = $false
-        Label = 'Empêcher le chiffrement automatique de l''appareil'
-        Desc = 'Ne déchiffre rien. Évite seulement que Windows chiffre le disque tout seul à la première connexion avec un compte Microsoft.'
-        Fn = ''
-        Needs = @()
-        Reg = @(,@('HKLM:\SYSTEM\CurrentControlSet\Control\BitLocker', 'PreventDeviceEncryption', 1, 'DWord'))
         Svc = @()
         Task = @()
         Feat = @()

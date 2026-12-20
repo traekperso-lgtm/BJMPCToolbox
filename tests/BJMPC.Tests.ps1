@@ -176,7 +176,7 @@ $c = @($Script:Win11DefRegistry | Where-Object { -not $Script:Win11DefCats.Conta
 }
 
 Describe 'Catalogue de réglages (Confidentialité, Interface, Mises à jour)' {
-    It 'Identifiants uniques, valeurs de registre bien formées et sans doublon, télémétrie complète' {
+    It 'Identifiants uniques, valeurs de registre bien formées et sans doublon, contrôle des règles retirées' {
         $r = Invoke-Engine 'opt' @'
 $ids = @($Script:TweakCatalog | ForEach-Object { $_.Id })
 $bad = @(); $seen = @{}; $dup = @()
@@ -187,8 +187,9 @@ foreach ($t in $Script:TweakCatalog) {
         if ($seen.ContainsKey($k)) { $dup += $k } else { $seen[$k] = $t.Id }
     }
 }
-$need = @('tel_win', 'tel_wer', 'tel_netcomm', 'tel_samples', 'tel_cdp', 'tel_findmy', 'tel_ncsi', 'ai_recall', 'ai_clicktodo')
-$Sync.Result = @{ N = $ids.Count; U = @($ids | Select-Object -Unique).Count; Bad = $bad; Dup = $dup; Missing = @($need | Where-Object { $ids -notcontains $_ })
+$need = @('tel_win', 'tel_wer', 'tel_netcomm', 'tel_cdp', 'tel_findmy', 'ai_recall', 'ai_clicktodo')
+$retired = @('upd_pause','upd_store','sec_bitlocker','tel_ncsi','tel_samples')
+$Sync.Result = @{ Retired = @($ids | Where-Object { $retired -contains $_ }); N = $ids.Count; U = @($ids | Select-Object -Unique).Count; Bad = $bad; Dup = $dup; Missing = @($need | Where-Object { $ids -notcontains $_ })
     Def = @($Script:TweakCatalog | Where-Object { $_.Risk -eq 'warn' -and $_.Default } | ForEach-Object { $_.Id }) }
 '@
         $r.Errors | Should -BeNullOrEmpty
@@ -196,6 +197,8 @@ $Sync.Result = @{ N = $ids.Count; U = @($ids | Select-Object -Unique).Count; Bad
         $r.Result.Bad | Should -BeNullOrEmpty
         $r.Result.Dup | Should -BeNullOrEmpty
         $r.Result.Missing | Should -BeNullOrEmpty
+        $r.Result.Retired | Should -BeNullOrEmpty
+        $r.Result.N | Should -Be 75
         $r.Result.Def | Should -BeNullOrEmpty -Because 'un réglage à risque ne doit jamais être coché d''office'
     }
 }

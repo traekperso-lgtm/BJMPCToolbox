@@ -1313,10 +1313,10 @@ function Refresh-Health {
 # Chaque demande est résolue localement. Seules les commandes constantes du catalogue partent au moteur.
 $Script:Routes = @(
     @{ Title='Son'; Match='\b(son|audio|casque|enceintes?|haut.parleurs?|micro)\b'; Page='care'; Service='Audiosrv'; Impact='Le son des applications ouvertes peut reprendre. Réduisez le volume au préalable.' }
-    @{ Title='Impression'; Match='imprim|impress|spouleur'; Page='printers'; Service='Spooler'; Impact='Les documents en attente peuvent être imprimés immédiatement. Vérifiez le destinataire et la confidentialité.' }
-    @{ Title='Recherche'; Match='recherch|indexation|search'; Page='maint'; Service='WSearch'; Impact='L''indexation peut reprendre et solliciter le disque.' }
+    @{ Title='Impression'; Match='imprim|impression|spouleur'; Page='printers'; Service='Spooler'; Impact='Les documents en attente peuvent être imprimés immédiatement. Vérifiez le destinataire et la confidentialité.' }
+    @{ Title='Recherche'; Match='recherche|indexation|search'; Page='maint'; Service='WSearch'; Impact='L''indexation peut reprendre et solliciter le disque.' }
     @{ Title='Internet'; Match='internet|wi.fi|wifi|connexion|réseau|reseau|dns|ethernet'; Page='care'; Hint='Testez la connexion et le DNS avant de modifier les cartes réseau.' }
-    @{ Title='PC lent'; Match='lent|rame|plantage|crash|écran bleu'; Page='events'; Hint='Comparez les heures des incidents avec les erreurs relevées par Windows.' }
+    @{ Title='PC lent'; Match='\blent|\brame\b|plantage|crash|écrans? bleus?'; Page='events'; Hint='Comparez les heures des incidents avec les erreurs relevées par Windows.' }
     @{ Title='Sauvegarde'; Match='sauveg|copier|backup'; Page='files'; Hint='Vérifiez le disque de destination et la date du dernier succès avant une intervention.' }
     @{ Title='Stockage'; Match='place|espace|stockage|disque|ssd|nvme'; Page='sys'; Hint='Consultez la santé du disque avant tout nettoyage. Sauvegardez en cas de doute.' }
     @{ Title='Windows Update'; Match='mise[s]? à jour|update|dism|sfc'; Page='maint'; Hint='Examinez le code erreur et commencez par le contrôle de l''image Windows.' }
@@ -1346,7 +1346,7 @@ function Show-GuideResult {
     } elseif ($Result.Eligible) {
         $g.Note.Text = "$($Result.Name) est arrêté malgré un démarrage automatique. " + $q.Route.Impact
         $q.Ready = $true
-        $g.Apply.Visibility = 'Visible'
+        if (-not $env:BJMPC_SELFTEST) { $g.Apply.Visibility = 'Visible' }
     } elseif ($Result.State -eq 'Running') {
         $g.Note.Text = "$($Result.Name) fonctionne déjà. Aucune modification. Poursuivez avec les outils de diagnostic."
     } else {
@@ -1368,6 +1368,7 @@ function Start-Guide {
     $g.Request = @{Route=$Route; Ready=$false}
     $g.Open.Visibility = 'Visible'
     $g.Open.Content = "Ouvrir les outils · $($Route.Title)"
+    [Windows.Automation.AutomationProperties]::SetName($g.Open,$g.Open.Content)
     if (-not $Route.Service) { $g.Note.Text = $Route.Hint; return }
     $code = switch ($Route.Service) {
         'Audiosrv' { 'Invoke-GuidedService -Name Audiosrv' }
@@ -2187,11 +2188,11 @@ function Show-DefaultsRows {
         $Script:DefSummary.Text = 'Aucun écart : pour les réglages connus, ce PC est déjà aux valeurs par défaut de Windows 11.'
         return
     }
-    $Script:DefSummary.Text = ('{0} réglage(s) diffèrent de Windows 11. Décochez ce que vous voulez conserver, puis « Rétablir les réglages cochés ».' -f $rows.Count)
+    $Script:DefSummary.Text = ('{0} réglage(s) diffèrent de Windows 11. Cochez uniquement les écarts à corriger, puis « Rétablir les réglages cochés ».' -f $rows.Count)
     foreach ($g in ($rows | Group-Object Cat)) {
         $first = $g.Group | Select-Object -First 1
         $hc = New-Object Windows.Controls.CheckBox
-        $hc.IsThreeState = $true; $hc.Tag = [string]$g.Name; $hc.IsChecked = [bool]$first.On
+        $hc.IsThreeState = $true; $hc.Tag = [string]$g.Name; $hc.IsChecked = $false
         $hc.Add_Click({ param($s, $e)
             try {
                 $v = [bool]$s.IsChecked
@@ -2204,7 +2205,7 @@ function Show-DefaultsRows {
         $head.Margin = '0,10,0,0'
         [void]$Script:DefPanel.Children.Add($head)
         foreach ($r in $g.Group) {
-            $cb = New-Check '' ([bool]$r.On)
+            $cb = New-Check '' $false
             $cb.Tag = [string]$r.Id
             $cb.Add_Click({ try { Update-DefaultsHeaders } catch {} })
             $cells = @(
@@ -2229,7 +2230,7 @@ function Build-Registry {
     $rs.Margin = '0,4,0,16'
     [void]$p.Children.Add($rs)
     # ---- Retour aux valeurs par défaut de Windows 11
-    $d = New-Card 'Rétablir les valeurs par défaut de Windows 11' 'Compare ce PC aux valeurs d''origine de Windows 11 (24H2 à 26H2, même base système) : services, sécurité et contrôle de compte, mémoire et priorités, réseau, télémétrie, tâches planifiées, et toute stratégie posée par un outil d''optimisation ou un logiciel. Les écarts sont remis à leur valeur standard, quel que soit l''outil qui les a posés. Les pilotes, les logiciels installés et les stratégies d''un PC en domaine ne sont pas touchés. Un point de restauration est créé et les valeurs actuelles sont enregistrées : tout s''annule.' 'Annulable' 'g'
+    $d = New-Card 'Comparer les réglages Windows 11' 'Référence indicative. Les valeurs dépendent de la version, de l''édition et des stratégies de gestion. Rien n''est présélectionné.' 'Expert' 'w'
     $dc = New-Spec 'tools' 'Get-Win11DefaultsState' 'Comparaison avec Windows 11'
     $dc.OnDone = { param($r) Show-DefaultsRows $r }
     $dr = New-Spec 'tools' '' 'Rétablissement des valeurs par défaut Windows 11'
@@ -2249,10 +2250,6 @@ function Build-Registry {
     $db1 = New-Btn 'Comparer avec Windows 11' $dc -Primary; $db1.Margin = '0,4,0,4'
     [void]$dbar.Children.Add($db1)
     [void]$dbar.Children.Add((New-Btn 'Rétablir les réglages cochés' $dr -Primary))
-    $dAll = New-Object Windows.Controls.Button
-    $dAll.Content = 'Tout cocher'; $dAll.Style = $Script:Window.FindResource('Btn'); $dAll.Margin = '8,4,0,4'
-    $dAll.Add_Click({ foreach ($x in $Script:DefChecks.ToArray()) { $x.Check.IsChecked = $true }; Update-DefaultsHeaders })
-    [void]$dbar.Children.Add($dAll)
     $dNone = New-Object Windows.Controls.Button
     $dNone.Content = 'Tout décocher'; $dNone.Style = $Script:Window.FindResource('Btn'); $dNone.Margin = '8,4,0,4'
     $dNone.Add_Click({ foreach ($x in $Script:DefChecks.ToArray()) { $x.Check.IsChecked = $false }; Update-DefaultsHeaders })
@@ -2267,7 +2264,7 @@ function Build-Registry {
     [void]$d.Body.Children.Add($dh)
     $Script:DefPanel = New-Object Windows.Controls.StackPanel
     [void]$d.Body.Children.Add((New-ScrollList $Script:DefPanel 420))
-    $dn = New-Text 'Non cochés d''office : « Interface et Explorateur » (choix personnels), « Autres stratégies détectées » (peuvent venir d''un logiciel légitime : survolez la ligne pour voir la clé) et quelques réglages de prise en charge (Bureau à distance, accès invité à un NAS ancien, chemins longs). Les réglages réseau avancés, DNS et plans d''alimentation posés par la Toolbox se défont depuis Fichiers et restauration > Historique.' 12 '#B3C2D3' 'Normal' -Wrap
+    $dn = New-Text 'Une différence peut être intentionnelle. Vérifiez les stratégies de domaine et les besoins du client avant de modifier une valeur.' 13 '#F5B94A' 'Normal' -Wrap
     $dn.Margin = '0,8,0,0'
     [void]$d.Body.Children.Add($dn)
     [void]$p.Children.Add($d.Card)
@@ -5476,19 +5473,19 @@ $Script:AiTools = @(
     @{ N = 'recherche_et_sysmain'; L = 'Windows Search et SysMain'; E = 'maint'; C = 'Get-SearchSysMainState'; K = 'read'; D = 'Dit si la recherche Windows et SysMain sont désactivés ou supprimés.' }
     @{ N = 'nvidia'; L = 'Carte NVIDIA'; E = 'opt'; C = 'Get-NvidiaState -Seconds 10'; K = 'read'; D = 'Pilote NVIDIA, services et écritures sur le SSD (seulement si le PC a une carte NVIDIA).' }
     @{ N = 'applications_a_jour'; L = 'Applications à mettre à jour'; E = 'tools'; C = 'Get-WingetUpdates'; K = 'read'; D = 'Applications installées qui ont une mise à jour disponible.' }
-    @{ N = 'reparer_image_windows'; L = 'Vérifier et réparer l''image de Windows (DISM)'; E = 'maint'; C = 'Invoke-DISM'; A = @{ 'RestoreHealth' = 'yes' }; K = 'act'; D = 'Vérifie l''image de Windows et la répare si elle est abîmée (Internet nécessaire). À faire avant les fichiers système.' }
-    @{ N = 'reparer_fichiers_systeme'; L = 'Réparer les fichiers système (SFC)'; E = 'maint'; C = 'Invoke-SFC'; K = 'act'; D = 'Contrôle et répare les fichiers système de Windows (10 à 30 minutes).' }
-    @{ N = 'vider_cache_dns'; L = 'Vider le cache DNS'; E = 'tools'; C = 'Clear-DnsCache'; K = 'act'; D = 'Vide le cache DNS : sites qui ne s''ouvrent plus alors qu''Internet fonctionne.' }
-    @{ N = 'reparer_windows_update'; L = 'Réparer Windows Update'; E = 'maint'; C = 'Reset-WindowsUpdate'; K = 'act'; D = 'Remet à zéro les composants de Windows Update (mises à jour bloquées ou en échec).' }
-    @{ N = 'reparer_wmi'; L = 'Réparer WMI'; E = 'maint'; C = 'Repair-WMI'; K = 'act'; D = 'Vérifie et répare le dépôt WMI (outils d''information système en échec).' }
-    @{ N = 'reparer_recherche'; L = 'Réparer Windows Search'; E = 'maint'; C = 'Repair-SearchService'; K = 'act'; D = 'Réinstalle ou réactive la recherche Windows si elle a été désactivée ou supprimée.' }
-    @{ N = 'reconstruire_index'; L = 'Reconstruire l''index de recherche'; E = 'maint'; C = 'Reset-Search'; K = 'act'; D = 'Efface et reconstruit l''index : la recherche ne trouve pas des fichiers qui existent.' }
-    @{ N = 'reparer_sysmain'; L = 'Réparer SysMain'; E = 'maint'; C = 'Repair-SysMainService'; K = 'act'; D = 'Réinstalle ou réactive SysMain (préchargement des applications).' }
-    @{ N = 'reparer_store'; L = 'Réparer le Microsoft Store'; E = 'maint'; C = 'Reset-Store'; K = 'act'; D = 'Vide le cache du Microsoft Store et le réenregistre.' }
+    @{ N = 'reparer_image_windows'; Requires = @('erreurs_windows'); L = 'Vérifier et réparer l''image de Windows (DISM)'; E = 'maint'; C = 'Invoke-DISM'; A = @{ 'RestoreHealth' = 'yes' }; K = 'act'; D = 'Vérifie l''image de Windows et la répare si elle est abîmée (Internet nécessaire). À faire avant les fichiers système.' }
+    @{ N = 'reparer_fichiers_systeme'; Requires = @('erreurs_windows'); L = 'Réparer les fichiers système (SFC)'; E = 'maint'; C = 'Invoke-SFC'; K = 'act'; D = 'Contrôle et répare les fichiers système de Windows (10 à 30 minutes).' }
+    @{ N = 'vider_cache_dns'; Requires = @('test_connexion'); L = 'Vider le cache DNS'; E = 'tools'; C = 'Clear-DnsCache'; K = 'act'; D = 'Vide le cache DNS : sites qui ne s''ouvrent plus alors qu''Internet fonctionne.' }
+    @{ N = 'reparer_windows_update'; Requires = @('mises_a_jour_windows','erreurs_windows'); L = 'Réparer Windows Update'; E = 'maint'; C = 'Reset-WindowsUpdate'; K = 'act'; D = 'Remet à zéro les composants de Windows Update (mises à jour bloquées ou en échec).' }
+    @{ N = 'reparer_wmi'; Requires = @('erreurs_windows'); L = 'Réparer WMI'; E = 'maint'; C = 'Repair-WMI'; K = 'act'; D = 'Vérifie et répare le dépôt WMI (outils d''information système en échec).' }
+    @{ N = 'reparer_recherche'; Requires = @('recherche_et_sysmain'); L = 'Réparer Windows Search'; E = 'maint'; C = 'Repair-SearchService'; K = 'act'; D = 'Réinstalle ou réactive la recherche Windows si elle a été désactivée ou supprimée.' }
+    @{ N = 'reconstruire_index'; Requires = @('recherche_et_sysmain'); L = 'Reconstruire l''index de recherche'; E = 'maint'; C = 'Reset-Search'; K = 'act'; D = 'Efface et reconstruit l''index : la recherche ne trouve pas des fichiers qui existent.' }
+    @{ N = 'reparer_sysmain'; Requires = @('recherche_et_sysmain'); L = 'Réparer SysMain'; E = 'maint'; C = 'Repair-SysMainService'; K = 'act'; D = 'Réinstalle ou réactive SysMain (préchargement des applications).' }
+    @{ N = 'reparer_store'; Requires = @('erreurs_windows'); L = 'Réparer le Microsoft Store'; E = 'maint'; C = 'Reset-Store'; K = 'act'; D = 'Vide le cache du Microsoft Store et le réenregistre.' }
     @{ N = 'redemarrer_audio'; L = 'Redémarrer les services audio'; E = 'tools'; C = 'Restart-AudioServices'; K = 'act'; D = 'Relance les services du son : plus de son, périphérique audio introuvable.' }
     @{ N = 'redemarrer_explorateur'; L = 'Redémarrer l''Explorateur'; E = 'tools'; C = 'Restart-ExplorerShell'; K = 'act'; D = 'Relance la barre des tâches et l''Explorateur figés.' }
     @{ N = 'synchroniser_horloge'; L = 'Synchroniser l''horloge'; E = 'tools'; C = 'Sync-Clock'; K = 'act'; D = 'Remet l''heure à l''heure (erreurs de certificat, sites sécurisés refusés).' }
-    @{ N = 'analyse_antivirus'; L = 'Analyse antivirus rapide'; E = 'maint'; C = 'Invoke-DefenderScan'; K = 'act'; D = 'Met à jour Microsoft Defender et lance une analyse rapide.' }
+    @{ N = 'analyse_antivirus'; Requires = @('audit_securite'); L = 'Analyse antivirus rapide'; E = 'maint'; C = 'Invoke-DefenderScan'; K = 'act'; D = 'Met à jour Microsoft Defender et lance une analyse rapide.' }
     @{ N = 'point_de_restauration'; L = 'Créer un point de restauration'; E = 'opt'; C = 'New-RestorePoint'; K = 'act'; D = 'Crée un point de restauration système.' }
 )
 $Script:AiToolMap = @{}
@@ -5705,8 +5702,8 @@ function Step-AiPending {
         foreach ($x in @($Script:Ai.Pending)) { Add-AiToolResult $x 'Non exécuté (limite d''étapes).' }
         $Script:Ai.Pending.Clear(); Invoke-AiTurn; return
     }
-    if ($t.K -ne 'read' -and -not $Script:Ai.Diagnosed) {
-        Add-AiToolResult $c 'Diagnostic requis pour cette demande. Lance un contrôle pertinent avant de proposer une réparation.'
+    if ($t.K -ne 'read' -and (-not $Script:Ai.Diagnosed -or ($t.Requires -and $Script:Ai.Diagnosed -notin $t.Requires))) {
+        Add-AiToolResult $c ('Diagnostic requis avant cette réparation. Contrôles possibles · ' + $(if ($t.Requires) { $t.Requires -join ', ' } else { 'un diagnostic pertinent' }))
         Step-AiPending
         return
     }
@@ -5780,7 +5777,7 @@ function Complete-AiTool {
         try { $js = ConvertTo-Json -InputObject $Res -Depth 3 -Compress; if ($js.Length -gt 1800) { $js = $js.Substring(0, 1800) + '…' }; $txt += "`nDonnées : " + $js } catch {}
     }
     if ($Script:RunFlags.Fail -gt 0) { $txt = "Des erreurs sont apparues pendant l'outil.`n" + $txt }
-    $Script:Ai.Diagnosed = ($t.K -eq 'read' -and -not $Script:Sync.Cancel -and -not $Script:RunFlags.Fail -and -not $Script:RunFlags.Warn -and $txt.Trim().Length -gt 0)
+    $Script:Ai.Diagnosed = if ($t.K -eq 'read' -and -not $Script:Sync.Cancel -and -not $Script:RunFlags.Fail -and -not $Script:RunFlags.Warn -and $txt.Trim().Length -gt 0) { $t.N } else { $null }
     if (-not $txt.Trim()) { $txt = 'Terminé, sans message.' }
     if ($Script:Ai.CurStep) { $Script:Ai.CurStep.Text = $Script:Ai.CurStep.Text.TrimEnd('…') + $(if ($Script:RunFlags.Fail -gt 0) { ' : erreurs (voir la console).' } else { ' : fait.' }) }
     Add-AiToolResult $Script:Ai.CurCall $txt
@@ -6082,6 +6079,7 @@ if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') {
         exit 0
     }
     try {
+        T 'Prérequis IA' (@($Script:AiTools | ForEach-Object { $_.Requires } | Where-Object { $_ -and $Script:AiToolMap[$_].K -ne 'read' }).Count -eq 0)
         T 'Guide local' ($Script:Guide.Input.MaxLength -eq 180 -and $Script:Guide.Apply.Visibility -eq 'Collapsed' -and @($Script:Routes | Where-Object { -not $Script:Pages.ContainsKey($_.Page) }).Count -eq 0)
         T 'PowerShell' $true ($PSVersionTable.PSVersion.ToString())
         T 'Moteurs chargés' (-not $Script:EngineError) ([string]$Script:EngineError)

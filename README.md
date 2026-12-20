@@ -2,7 +2,11 @@
 
 🇫🇷 [Français](#-français) · 🇬🇧 [English](#-english)
 
-> **3.3.3 — version de test / test build** · Windows 11 · Windows PowerShell 5.1 (WPF) · by **BJMPC Informatique**
+> **3.4.0 en test · Windows 11 · Windows PowerShell 5.1 · WPF**
+
+[Revue des 80 réglages et protocole de validation](REVISION-3.4.md)
+
+À essayer en machine virtuelle isolée. Ne pas déployer sur les postes clients.
 
 ---
 
@@ -10,11 +14,17 @@
 
 ### Qu'est-ce que c'est ?
 
-**BJMPC Toolbox** est une boîte à outils graphique pour **diagnostiquer, réparer, sauvegarder, mettre à jour et optimiser Windows 11**. Elle est pensée pour un technicien qui intervient chez des clients : tout se fait avec des **boutons, des listes déroulantes et des cases à cocher** (aucune question à taper), et **chaque modification est réversible**.
+**BJMPC Toolbox** aide à diagnostiquer, sauvegarder et réparer Windows 11. Certaines opérations sont irréversibles. Sauvegardez les données du client avant intervention.
 
 Elle est écrite en Windows PowerShell 5.1 (interface WPF), sans installation : on lance, on travaille, on ferme.
 
-### Nouveautés de la version 2
+### Nouveautés de la version de test 3.4.0
+
+- **Accueil** — Ctrl + K ouvre le guide local à dix thèmes. Le guide vérifie trois services et peut les démarrer sur confirmation. Il fonctionne sans modèle.
+- **Assistant IA facultatif** — diagnostic préalable et accord pour chaque réparation. Le modèle ne reçoit aucun accès à une console libre.
+- **Réglages** — 75 options sans présélection. Les cinq retraits sont expliqués dans la revue.
+
+### Historique de la version 2
 
 - **Interface plus simple** : 6 sections au lieu de 14 pages, chacune avec ses onglets.
 - **Réparation automatique** : la Toolbox lit l'Observateur d'événements, explique chaque erreur en clair et lance la réparation adaptée quand il en existe une. Surveillance en direct des nouvelles erreurs.
@@ -171,21 +181,21 @@ Prérequis : Windows 11, droits administrateur, Windows PowerShell 5.1 (inclus d
 | `tests/`, `.github/workflows/` | Tests automatiques (Pester) lancés sur Windows par GitHub Actions |
 | `LICENSE.md` | Licence PolyForm Noncommercial 1.0.0 |
 
-### Les six sections
+### Les huit sections
 
 | Section | Onglets |
 |---|---|
 | **Accueil** | Vue d'ensemble · Résumé pour le client |
-| **Réparer** | Réparation automatique · Réparer Windows · Nettoyage et dépannage · Registre · Diagnostics |
-| **Optimiser** | Jeux et alimentation · Réseau et DNS · Stockage |
-| **Confidentialité** | Télémétrie, publicités et IA · Pare-feu |
-| **Personnalisation et divers** | Démarrage · Doublons de photos · Affichage et OLED · Interface et Explorateur · Mises à jour et sécurité |
+| **Assistant IA** | Conversation et modèle local facultatif |
+| **Réparer** | Erreurs Windows · Réparer Windows · Dépannage et diagnostic |
+| **Performances et vie privée** | Jeux et alimentation · Réseau et DNS · Stockage · Confidentialité · Pare-feu |
+| **Personnalisation** | Démarrage · Doublons de photos · Affichage et OLED · Interface et Explorateur · Mises à jour et sécurité |
 | **Imprimantes** | Blocages et nettoyage · Pilotes |
 | **Logiciels et pilotes** | Applications · Pilotes |
 | **Fichiers et restauration** | Sauvegarde des fichiers · Historique · Journal et points de restauration |
 
-- **Accueil** : ce qui est en ordre sur ce PC et où agir pour le reste (sauvegarde récente, point de restauration, place libre, santé des disques, plantages récents…). Un bouton « Réglages recommandés » applique seulement ce qui est sûr partout. Le *résumé pour le client* raconte l'intervention en langage simple.
-- **Réparation automatique** : chaque erreur de l'Observateur d'événements est rangée dans une famille.
+- **Accueil** — guide de dépannage, fiche du PC et vérification manuelle de version.
+- **Erreurs Windows** — lecture du journal et classement par famille.
   - *À réparer* : services arrêtés, DNS, horloge, échecs répétés de Windows Update, fichiers de Windows abîmés, erreurs de disque, index de recherche, Store, compteurs de performance, plantage du pilote graphique.
   - *À regarder* : pannes matérielles (WHEA, arrêts brutaux, surchauffe) et logiciels tiers qui plantent, avec ce qu'il faut vérifier. Aucun logiciel ne répare cela.
   - *Non reconnues* : affichées telles quelles, jamais « corrigées » au hasard.
@@ -203,10 +213,10 @@ Prérequis : Windows 11, droits administrateur, Windows PowerShell 5.1 (inclus d
 
 ### Sécurité et réversibilité
 
-- Avant chaque modification, la **valeur d'origine** (registre, service, tâche, DNS, carte réseau, plan d'alimentation…) est enregistrée dans `C:\BJMPC-Logs\Backup\` ; l'onglet *Restauration* l'annule.
-- **Pilotes** : seuls des pilotes signés proposés par Windows Update pour le matériel exact sont installés automatiquement, après revérification des règles (jamais plus ancien, pilote de Windows gardé s'il est plus récent). Un point de restauration et une copie du pilote en place sont faits avant ; l'ancienne version n'est retirée que si l'appareil fonctionne avec la nouvelle. « Restaurer » retire le nouveau pilote puis remet l'ancien. Un pilote ajouté depuis un dossier doit avoir une signature valide et un INF qui déclare bien l'appareil.
-- **Réparations automatiques** : les réparations rapides et sans risque sont cochées d'office ; les lourdes (DISM/SFC, CHKDSK, Windows Update) se cochent à la main et ne partent jamais seules.
-- **Retour aux valeurs Windows 11** : compare le PC à un Windows 11 d'origine, tableau *valeur par défaut / valeur actuelle*, cases à cocher, point de restauration puis fichier `AvantDefauts_<PC>_<date>.json` pour tout annuler. Les stratégies posées par un autre outil ou un logiciel sont listées à part et jamais cochées d'office ; rien n'est touché sur un PC en domaine.
+- Le journal enregistre les réglages pris en charge. Vérifiez le périmètre de restauration avant chaque action.
+- **Pilotes** — sélection explicite puis contrôle de la proposition Windows Update.
+- **Événements** — surveillance en lecture seule. Cochez puis confirmez les corrections après analyse.
+- **Réglages Windows** — comparaison indicative. Vérifiez les stratégies du poste avant de sélectionner un écart.
 - Jamais de désactivation de Defender, du pare-feu ou de Windows Update.
 - `C:\BJMPC-Logs\` (journaux, sauvegardes de pilotes) est réservé en écriture aux administrateurs dès le premier lancement.
 
@@ -224,7 +234,7 @@ BJMPC Toolbox est distribuée sous la licence [PolyForm Noncommercial 1.0.0](LIC
 
 ### Retours
 
-Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.3.3) et, si possible, le journal de `C:\BJMPC-Logs\`.
+Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3.4.0) et, si possible, le journal de `C:\BJMPC-Logs\`.
 
 ---
 
@@ -232,11 +242,15 @@ Ouvrez une *issue* en précisant la version de Windows, la version de l'outil (3
 
 ### What is it?
 
-**BJMPC Toolbox** is a graphical toolbox to **diagnose, repair, back up, update and optimise Windows 11**. It is designed for a technician working on customers' PCs: everything is driven by **buttons, drop-downs and checkboxes** (nothing to type), and **every change is reversible**.
+**BJMPC Toolbox** helps diagnose and maintain Windows 11. Test this build in an isolated VM. Some changes cannot be reversed. Back up the data first.
 
 It is written in Windows PowerShell 5.1 (WPF UI) and needs no installation: launch it, work, close it.
 
-### What's new in version 2
+### 3.4.0 test build
+
+Press Ctrl + K for the offline guide. It checks audio, printing and search services and asks before starting them. The optional AI assistant requires a diagnostic and confirmation. All 75 tweaks are opt-in.
+
+### Version 2 history
 
 - **Simpler interface**: 6 sections instead of 14 pages, each with its own tabs.
 - **Automatic repair**: the Toolbox reads the Event Viewer, explains each error in plain words and runs the matching repair when one exists. Live monitoring of new errors.
@@ -382,21 +396,21 @@ Requirements: Windows 11, administrator rights, Windows PowerShell 5.1 (built in
 | `tests/`, `.github/workflows/` | Automatic tests (Pester) run on Windows by GitHub Actions |
 | `LICENSE.md` | PolyForm Noncommercial License 1.0.0 |
 
-### The six sections
+### The eight sections
 
 | Section | Tabs |
 |---|---|
 | **Home** | Overview · Customer summary |
-| **Repair** | Automatic repair · Repair Windows · Cleanup & troubleshooting · Registry · Diagnostics |
-| **Optimise** | Gaming & power · Network & DNS · Storage |
-| **Privacy** | Telemetry, ads & AI · Firewall |
+| **AI assistant** | Optional local model |
+| **Repair** | Windows events · Repair Windows · Diagnostics |
+| **Performance and privacy** | Gaming & power · Network & DNS · Storage · Privacy · Firewall |
 | **Customisation & more** | Startup · Duplicate photos · Display & OLED · Interface & Explorer · Updates & security |
 | **Printers** | Blockages & clean-up · Drivers |
 | **Software & drivers** | Applications · Drivers |
 | **Files & restore** | File backup · History · Journal & restore points |
 
-- **Home**: what is in order on this PC and where to act for the rest (recent backup, restore point, free space, disk health, recent crashes…). A "Recommended settings" button applies only what is safe everywhere. The *customer summary* tells the story of the visit in plain language.
-- **Automatic repair**: each Event Viewer error is sorted into a family.
+- **Home** — local guide, device details and manual update check.
+- **Windows events** — findings grouped by category.
   - *To repair*: stopped services, DNS, clock, repeated Windows Update failures, damaged Windows files, disk errors, search index, Store, performance counters, graphics driver crashes.
   - *To look at*: hardware faults (WHEA, sudden shutdowns, overheating) and crashing third-party software, with what to check. No software can repair those.
   - *Unrecognised*: shown as they are, never "fixed" at random.
@@ -414,10 +428,10 @@ Requirements: Windows 11, administrator rights, Windows PowerShell 5.1 (built in
 
 ### Safety and reversibility
 
-- Before every change, the **original value** (registry, service, task, DNS, network adapter, power plan…) is saved in `C:\BJMPC-Logs\Backup\`; the *Restore* tab undoes it.
-- **Drivers**: only signed drivers offered by Windows Update for the exact hardware are installed automatically, after the rules are checked again (never older, Windows in-box driver kept when newer). A restore point and a copy of the installed driver are made first; the old version is removed only if the device works with the new one. "Restore" removes the new driver, then puts the old one back. A driver added from a folder must have a valid signature and an INF that declares the device.
-- **Automatic repairs**: quick, risk-free repairs are ticked by default; heavy ones (DISM/SFC, CHKDSK, Windows Update) must be ticked by hand and never start on their own.
-- **Windows 11 defaults restore**: compares the PC with a pristine Windows 11, shows a *default value / current value* table with checkboxes, creates a restore point and an `AvantDefauts_<PC>_<date>.json` file so everything can be undone. Policies set by another tool or program are listed separately and never ticked by default; nothing is touched on a domain-joined PC.
+- The journal covers supported settings only. Verify recovery options before applying changes.
+- **Drivers** — manually select updates, then verify the Windows Update proposal.
+- **Events** — read-only monitoring. Select and confirm repairs manually.
+- **Windows settings** — check local and enterprise policies before selecting differences.
 - Defender, the firewall and Windows Update are never disabled.
 - `C:\BJMPC-Logs\` (logs, driver backups) becomes writable by administrators only on first launch.
 
