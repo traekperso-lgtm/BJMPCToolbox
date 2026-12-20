@@ -150,6 +150,8 @@ try {
     $res=Invoke-MirrorCopy $scratch $scratch $scratch 'test.log'
     Check 'Inventaire modifié pendant la copie, aucun retrait' ($res.Code -eq 8 -and $round -eq 2 -and -not $res.Moved)
     Check 'Pas de vidage de corbeille ni suppression des rapports de panne' ($functions['Invoke-Cleanup'] -notmatch 'Clear-RecycleBin|CrashDumps|ReportQueue')
+    Check 'Séquence sans nettoyage ni modification des services' ($functions['Invoke-FullSequence'] -notmatch 'Reset-Services|Invoke-Cleanup')
+    Check 'Profil global retiré' (-not $functions.ContainsKey('Invoke-FullProfile'))
     Check 'Aucune réinitialisation réseau en séquence complète' ($functions['Invoke-FullSequence'] -notmatch 'Reset-Network')
     Check 'Commandes dédiées de bascule NVMe suspendues' (($functions['Enable-NativeNvme']+$functions['Disable-NativeNvme']) -notmatch 'Set-Reg|Suspend-BitLocker|MarkBootPending')
     Check 'Installation intégrée suspendue' ($functions['Install-ToolboxUpdate'] -notmatch 'Invoke-WebRequest|Copy-Item')

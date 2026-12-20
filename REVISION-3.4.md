@@ -24,6 +24,7 @@ Ces deux références conservent les sources sur le même dépôt. Pour revenir 
 
 | Domaine | Décision et motif | Vérification terrain |
 |---|---|---|
+| Réparation groupée | La séquence se limite à DISM, SFC et CHKDSK. Les services et le nettoyage restent séparés. Le profil global recommandé a été retiré du menu console. | Vérifier les codes de retour et les journaux puis reproduire le symptôme. |
 | Windows Update | Conserver les copies et les transferts BITS. Tenter de rétablir les dossiers en cas d’échec et relancer les services initialement actifs. | Observer les services et relancer une recherche. Prévoir la place des copies et une purge manuelle décidée séparément. |
 | Réseau | Limiter la remise à zéro à Winsock et TCP/IP. Retirer netcfg, purge ARP, NetBIOS, modifications du pare-feu et du proxy de cette séquence. | En dernier recours, en local. Inventorier IP fixes, VPN et DNS avant toute tentative. |
 | Énergie et jeux | Conserver les paramètres périphériques du plan copié. Retirer le bouton USB du stockage. HAGS et optimisation immédiate des lecteurs décochés. | Comparer consommation, latences et autonomie sur la machine cible. Revenir au plan initial sans bénéfice reproductible. Les anciens profils existants ne sont pas migrés. |

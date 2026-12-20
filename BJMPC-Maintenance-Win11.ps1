@@ -609,15 +609,15 @@ function Reset-PowerPlan {
 }
 
 function Invoke-FullSequence {
-    Write-Log "=== SÉQUENCE COMPLÈTE RECOMMANDÉE ==="
+    Write-Log "=== VÉRIFICATION ET RÉPARATION WINDOWS ==="
     New-RestorePoint
     if (-not $Script:RestorePointOk) { throw 'Opération annulée avant modification.' }
     Invoke-DISM
+    if ($Script:LastNativeCode -ne 0) { throw 'Séquence interrompue après DISM. Consultez le journal.' }
     Invoke-SFC
+    if ($Script:LastNativeCode -ne 0) { throw 'Séquence interrompue après SFC. Consultez le journal.' }
     Invoke-Native 'chkdsk.exe' "$env:SystemDrive /scan"
-    Reset-Services
-    # La réinitialisation réseau reste disponible séparément (risque de coupure).
-    Invoke-Cleanup
+    if ($Script:LastNativeCode -ne 0) { throw 'Vérifiez les résultats de CHKDSK.' }
     Write-Log "=== SÉQUENCE TERMINÉE ===" 'OK'
     $Script:RebootNeeded = $true
 }
@@ -637,7 +637,7 @@ function Show-Menu {
     Write-Host ""
     Write-Host "   RÉINITIALISATIONS" -ForegroundColor Magenta
     Write-Host "    7) Services Windows (état par défaut)"
-    Write-Host "    8) Réseau (DNS, Winsock, TCP/IP, pare-feu...)"
+    Write-Host "    8) Réseau (Winsock et TCP/IP en dernier recours)"
     Write-Host "    9) Windows Update"
     Write-Host "   10) Options graphiques (GPU, shaders, DPI, pilote)"
     Write-Host "   11) Caches icônes / miniatures / polices"
@@ -647,10 +647,10 @@ function Show-Menu {
     Write-Host "   15) Modes d'alimentation"
     Write-Host ""
     Write-Host "   ENTRETIEN" -ForegroundColor Magenta
-    Write-Host "   16) Nettoyage (temporaires, composants)"
+    Write-Host "   16) Nettoyage (fichiers .tmp de Windows de plus de sept jours)"
     Write-Host "   17) Analyse antivirus Defender (rapide)"
     Write-Host ""
-    Write-Host "   99) SÉQUENCE COMPLÈTE recommandée (hors réinitialisation réseau)" -ForegroundColor Green
+    Write-Host "   99) DISM, SFC et analyse du disque" -ForegroundColor Green
     Write-Host "    R) Redémarrer le PC     L) Ouvrir le dossier des logs     0) Quitter" -ForegroundColor Yellow
     Write-Host ""
     if ($Script:RebootNeeded) { Write-Host "   >> Un redémarrage est recommandé pour finaliser certaines actions <<" -ForegroundColor Yellow; Write-Host "" }
@@ -668,18 +668,18 @@ do {
         '4'  { Show-Header "SFC"; Invoke-SFC; Wait-Key }
         '5'  { Show-Header "CHKDSK"; Invoke-Chkdsk; Wait-Key }
         '6'  { Show-Header "WMI"; Repair-WMI; Wait-Key }
-        '7'  { Show-Header "Services"; Reset-Services; Wait-Key }
+        '7'  { Show-Header "Services"; if (Confirm-Action "Remplacer les réglages de démarrage des services ?") { Reset-Services }; Wait-Key }
         '8'  { Show-Header "Réseau"; if (Confirm-Action "La connexion Internet sera coupée brièvement. Continuer ?") { Reset-Network }; Wait-Key }
-        '9'  { Show-Header "Windows Update"; Reset-WindowsUpdate; Wait-Key }
+        '9'  { Show-Header "Windows Update"; if (Confirm-Action "Interrompre les services et renommer les caches Windows Update ?") { Reset-WindowsUpdate }; Wait-Key }
         '10' { Show-Header "Options graphiques"; Reset-Graphics; Wait-Key }
         '11' { Show-Header "Caches shell"; Clear-ShellCaches; Wait-Key }
         '12' { Show-Header "Microsoft Store"; Reset-Store; Wait-Key }
         '13' { Show-Header "Applications"; if (Confirm-Action "Opération longue. Continuer ?") { Register-AllApps }; Wait-Key }
         '14' { Show-Header "Windows Search"; Reset-Search; Wait-Key }
         '15' { Show-Header "Alimentation"; Reset-PowerPlan; Wait-Key }
-        '16' { Show-Header "Nettoyage"; Invoke-Cleanup; Wait-Key }
+        '16' { Show-Header "Nettoyage"; if (Confirm-Action "Supprimer les anciens fichiers .tmp de Windows ?") { Invoke-Cleanup }; Wait-Key }
         '17' { Show-Header "Defender"; Invoke-DefenderScan; Wait-Key }
-        '99' { Show-Header "Séquence complète"; if (Confirm-Action "Point de restauration, DISM, SFC, analyse du disque, services et nettoyage des temporaires (30 min ou plus) ?") { Invoke-FullSequence }; Wait-Key }
+        '99' { Show-Header "Séquence complète"; if (Confirm-Action "Point de restauration, DISM, SFC, analyse du disque (30 min ou plus) ?") { Invoke-FullSequence }; Wait-Key }
         'L'  { Start-Process explorer.exe $Script:LogDir }
         'R'  { if (Confirm-Action "Redémarrer maintenant ?") { Write-Log "Redémarrage demandé"; Restart-Computer -Force } }
         '0'  { }

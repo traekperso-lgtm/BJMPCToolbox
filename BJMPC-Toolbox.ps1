@@ -1511,9 +1511,9 @@ function Add-DiagnosticCards {
 function Build-Maintenance {
     $p = New-Page 'maint' 'Réparer Windows' 'Dans l''ordre recommandé : l''image Windows d''abord, puis les fichiers système, puis le disque.'
     $seq = New-Card 'Réparation guidée' '' '' 'n'
-    $seqSpec = New-Spec 'maint' 'Invoke-FullSequence' 'Séquence complète' @{ 'RestoreHealth' = 'yes'; 'composants' = 'yes' } 'Demander un point de restauration, lancer DISM, SFC, vérifier le disque, réinitialiser les services et nettoyer les temporaires et composants ? Comptez au moins 30 minutes. Le réseau reste inchangé.'
+    $seqSpec = New-Spec 'maint' 'Invoke-FullSequence' 'Séquence complète' @{ 'RestoreHealth' = 'yes' } 'Créer un point de restauration, lancer DISM et SFC puis analyser le disque ? Comptez au moins 30 minutes. Le réseau reste inchangé.'
     $seqSpec.AutoDefault = 'no'
-    $seqBtn = New-Btn 'Lancer la séquence complète' $seqSpec -Primary
+    $seqBtn = New-Btn 'DISM, SFC et analyse du disque…' $seqSpec -Primary
     $seqBtn.HorizontalAlignment = 'Left'; $seqBtn.Margin = '0,12,0,0'
     [void]$seq.Body.Children.Add($seqBtn)
     Add-Row $seq.Body '1. DISM : image Windows' 'CheckHealth (quelques secondes) : si l''image est saine, rien d''autre n''est lancé ; si une altération est signalée, RestoreHealth répare directement (Internet nécessaire), sans ScanHealth.' '' 'n' @(
@@ -1529,7 +1529,7 @@ function Build-Maintenance {
 
     $rst = New-Card 'Réinitialisations' 'Quand un composant de Windows ne répond plus. Créez d''abord un point de restauration (Fichiers et restauration > Journal et points de restauration).'
     Add-Row $rst.Body 'Services Windows' 'Remet les services essentiels à leur démarrage par défaut.' '' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Services' 'Services Windows' @{} 'Les démarrages spécifiques au poste peuvent être remplacés. Continuer ?')))
-    Add-Row $rst.Body 'Réseau' 'Winsock et TCP/IP. À réserver au dernier recours.' 'Coupe la connexion' 'w' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Network' 'Réseau' @{} '')))
+    Add-Row $rst.Body 'Réseau' 'Winsock et TCP/IP. À réserver au dernier recours.' 'Coupe la connexion' 'w' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Network' 'Réseau' @{ 'Réinitialiser Winsock' = 'yes' } 'Réinitialiser Winsock et TCP/IP ? Sauvegardez IP fixes, DNS et VPN. Une session distante peut être perdue.')))
     Add-Row $rst.Body 'Windows Update' 'Caches renommés et conservés. Transferts BITS préservés.' 'Redémarrage' 'n' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-WindowsUpdate' 'Windows Update' @{} 'Fermez les installations en cours. Arrêter les services et renommer les caches de mise à jour ?')))
     Add-Row $rst.Body 'Options graphiques' 'Préférences GPU, caches de shaders, DPI, pilote d''affichage.' 'L''écran clignote' 'w' @((New-Btn 'Réinitialiser' (New-Spec 'maint' 'Reset-Graphics' 'Options graphiques')))
     Add-Row $rst.Body 'Caches icônes, miniatures, polices' 'L''explorateur est relancé automatiquement.' '' 'n' @((New-Btn 'Vider' (New-Spec 'maint' 'Clear-ShellCaches' 'Caches')))
@@ -4337,21 +4337,22 @@ $Script:PlainMap = @(
     @{ K = '^Get-StartupItems|¦Programmes au démarrage'; C = 'verif'; T = 'Nous avons regardé quels programmes se lancent tout seuls au démarrage.' }
     @{ K = '^Get-LicenseInfo|¦Licence Windows'; C = 'verif'; T = 'Nous avons vérifié que votre Windows est bien activé.' }
     @{ K = '^Start-MemoryDiagnostic|¦Diagnostic de la mémoire'; C = 'verif'; T = 'Nous avons préparé un test de la mémoire de votre ordinateur. Il se fera au prochain démarrage.' }
-    @{ K = '^Invoke-FullSequence|¦Séquence complète'; C = 'repar'; T = 'Nous avons fait une grande vérification : les fichiers essentiels de Windows, puis votre disque. Ce qui était abîmé a été réparé.' }
-    @{ K = '^Invoke-SFC|¦SFC'; C = 'repar'; T = 'Nous avons vérifié les fichiers essentiels de Windows et réparé ceux qui étaient abîmés.' }
+    @{ K = '^Invoke-GuidedService '; C = 'repar'; T = 'Nous avons démarré le service et vérifié son état. Il reste à tester la fonction concernée.' }
+    @{ K = '^Invoke-FullSequence|¦Séquence complète'; C = 'repar'; T = 'Nous avons lancé les contrôles de Windows et du disque. Le résultat détaillé figure dans le journal.' }
+    @{ K = '^Invoke-SFC|¦SFC'; C = 'repar'; T = 'Nous avons lancé la vérification des fichiers système de Windows.' }
     @{ K = '^Get-SearchSysMainState'; C = 'skip'; T = '' }
     @{ K = '^Repair-SearchService'; C = 'repar'; T = 'Nous avons remis en place la recherche de Windows, qui avait été désactivée ou supprimée.' }
     @{ K = '^Repair-SysMainService'; C = 'repar'; T = 'Nous avons remis en place le service qui accélère l''ouverture des applications, qui avait été désactivé ou supprimé.' }
     @{ K = '^Invoke-DISM|¦DISM'; C = 'repar'; T = 'Nous avons contrôlé le cœur de Windows pour nous assurer qu''il est en bon état.' }
     @{ K = '¦CHKDSK \(planification\)'; C = 'repar'; T = 'Nous avons programmé une vérification approfondie de votre disque. Elle se fera au prochain démarrage et peut prendre un peu de temps.' }
-    @{ K = '^Invoke-Chkdsk|¦CHKDSK'; C = 'repar'; T = 'Nous avons contrôlé que votre disque ne présente pas de problème.' }
+    @{ K = '^Invoke-Chkdsk|¦CHKDSK'; C = 'repar'; T = 'Nous avons demandé une vérification du disque.' }
     @{ K = '^Repair-WMI|¦WMI'; C = 'repar'; T = 'Nous avons vérifié que Windows sait bien s''informer sur votre ordinateur.' }
     @{ K = '^Reset-Services|¦Services Windows'; C = 'repar'; T = 'Nous avons remis en ordre les petits programmes de fond dont Windows a besoin.' }
     @{ K = '^Reset-Network'; C = 'repar'; T = 'Nous avons remis à zéro la connexion à Internet de votre ordinateur, pour corriger d''éventuelles coupures ou lenteurs.' }
-    @{ K = '^Reset-WindowsUpdate'; C = 'repar'; T = 'Nous avons réparé le système qui télécharge les mises à jour de Windows.' }
+    @{ K = '^Reset-WindowsUpdate'; C = 'repar'; T = 'Nous avons réinitialisé les caches de Windows Update. Une recherche de mises à jour permettra de confirmer le résultat.' }
     @{ K = '^Reset-Graphics|¦Options graphiques'; C = 'repar'; T = 'Nous avons remis à zéro les réglages de l''affichage de votre écran.' }
     @{ K = '^Clear-ShellCaches|¦Caches$'; C = 'repar'; T = 'Nous avons rafraîchi l''affichage des icônes et des aperçus de vos images.' }
-    @{ K = '^Reset-Store|¦Microsoft Store'; C = 'repar'; T = 'Nous avons réparé la boutique d''applications de Windows.' }
+    @{ K = '^Reset-Store|¦Microsoft Store'; C = 'repar'; T = 'Nous avons lancé la réinitialisation du Microsoft Store.' }
     @{ K = '^Register-AllApps|¦Applications Windows'; C = 'repar'; T = 'Nous avons réparé les applications fournies avec Windows.' }
     @{ K = '^Reset-Search|¦Windows Search'; C = 'repar'; T = 'Nous avons remis en état la recherche de fichiers de Windows. Elle se reconstruit en arrière-plan.' }
     @{ K = '^Reset-PowerPlan|¦Modes d.alimentation'; C = 'repar'; T = 'Nous avons remis les modes d''économie d''énergie à leurs réglages normaux.' }
@@ -4615,6 +4616,8 @@ function Add-SessionEntry {
     param($Run, $Res)
     if (-not $Run -or -not $Run.Title) { return }
     if ($Script:Sync.Cancel) { return }
+    # Ne pas présenter un simple diagnostic ou un changement d'état concurrent comme une intervention.
+    if ($Run.Code -like 'Invoke-GuidedService*' -and -not $Res.Started) { return }
     $ok = @(); $bad = @(); $reb = $false
     if ($Res -is [hashtable]) { $ok = @($Res.Ok); $bad = @($Res.Bad); $reb = [bool]$Res.Reboot }
     [void]$Script:SessionLog.Add([pscustomobject]@{ Time = (Get-Date -Format 'HH:mm'); Engine = [string]$Run.Engine; Title = [string]$Run.Title; Code = [string]$Run.Code; Fail = [int]$Script:RunFlags.Fail; Warn = [int]$Script:RunFlags.Warn; Ok = $ok; Bad = $bad; Reboot = $reb; Include = $true })
@@ -6080,6 +6083,13 @@ if ($env:BJMPC_SELFTEST -and $env:BJMPC_SELFTEST -ne 'PREVIEW') {
     }
     try {
         T 'Prérequis IA' (@($Script:AiTools | ForEach-Object { $_.Requires } | Where-Object { $_ -and $Script:AiToolMap[$_].K -ne 'read' }).Count -eq 0)
+        $Script:Guide.Input.Text = 'son et imprimante'
+        Search-Guide
+        T 'Guide ambigu sans action' (-not $Script:Guide.Request -and $Script:Guide.Apply.Visibility -eq 'Collapsed')
+        $Script:Guide.Input.Text = 'sauvegarde'
+        Search-Guide
+        T 'Guide orientation' ($Script:Guide.Request.Route.Page -eq 'files' -and $Script:Guide.Open.Visibility -eq 'Visible')
+        $Script:Guide.Input.Text = ''
         T 'Guide local' ($Script:Guide.Input.MaxLength -eq 180 -and $Script:Guide.Apply.Visibility -eq 'Collapsed' -and @($Script:Routes | Where-Object { -not $Script:Pages.ContainsKey($_.Page) }).Count -eq 0)
         T 'PowerShell' $true ($PSVersionTable.PSVersion.ToString())
         T 'Moteurs chargés' (-not $Script:EngineError) ([string]$Script:EngineError)

@@ -481,9 +481,9 @@ function Optimize-Gaming {
 
     $gpu = @(Get-CimInstance Win32_VideoController | Where-Object { $_.Name -match 'NVIDIA|AMD|Radeon|Arc' })
     if ($gpu.Count -gt 0) {
-        if (Confirm-Action "Activer la planification GPU matérielle (HAGS) ? Requise pour la génération d'images DLSS 3 ; redémarrage nécessaire" $true) {
+        if (Confirm-Action "Activer la planification GPU matérielle (HAGS) ? Requise pour la génération d'images DLSS 3 ; redémarrage nécessaire" $false) {
             Set-Hags -Mode on
-        } else { Write-Log "HAGS laissée telle quelle (réglage dédié : Optimisation et confidentialité > Jeux et alimentation)" }
+        } else { Write-Log "HAGS laissée telle quelle (réglage dédié : Performances et vie privée > Jeux et alimentation)" }
     } else { Write-Log "Aucun GPU dédié détecté : HAGS ignorée" 'WARN' }
 
     # Préserver les préférences de capture et le bouton Xbox.
@@ -542,7 +542,7 @@ function Optimize-Network {
     $On  = '^(Enabled|Activ.*|On)$'
     $Off = '^(Disabled|D.sactiv.*|Off)$'
     $single = Confirm-Action "Le Wi-Fi passe par UN SEUL routeur/point d'accès (pas de réseau maillé) ? Réduit les recherches de roaming" $false
-    if (-not (Confirm-Action "Les cartes réseau vont redémarrer, la connexion sera coupée quelques secondes. Continuer ?" $true)) { return }
+    if (-not (Confirm-Action "Les cartes réseau vont redémarrer, la connexion sera coupée quelques secondes. Continuer ?" $false)) { return }
 
     foreach ($a in $adapters) {
         $n = $a.Name
@@ -597,7 +597,7 @@ function Optimize-Storage {
     # Retiré en 2.0 : "disablelastaccess" (Windows le gère seul depuis Windows 10 1803) et la désactivation de
     # SysMain (Windows adapte déjà SysMain aux SSD ; le couper ralentit le lancement des applications).
 
-    if (Confirm-Action "Lancer un ReTrim immédiat des volumes SSD ?" $true) {
+    if (Confirm-Action "Lancer un ReTrim immédiat des volumes SSD ?" $false) {
         # Seulement les volumes posés sur un SSD : un ReTrim sur un disque dur échoue (« non pris en charge »).
         $ssd = @{}
         foreach ($pd in @(Get-PhysicalDisk -ErrorAction SilentlyContinue | Where-Object { [string]$_.MediaType -eq 'SSD' })) { $ssd[[string]$pd.DeviceId] = $true }
@@ -1474,24 +1474,6 @@ function Restore-All {
     else { Write-Log ("Restauration terminée. Archive : " + $arch) 'OK' }
 }
 
-function Invoke-FullProfile {
-    # Réglages recommandés pour tout PC Windows 11 : seulement ce qui est sûr et utile partout.
-    # Le plan d'alimentation, les cartes réseau, le DNS et la protection OLED dépendent du matériel et de
-    # l'usage : ils restent des choix à faire dans leurs pages.
-    Write-Log "=== RÉGLAGES RECOMMANDÉS (aucun choix risqué) ==="
-    New-RestorePoint
-    if (-not $Script:RestorePointOk) { throw 'Opération annulée avant modification.' }
-    $Script:AssumeDefaults = $true
-    try {
-        Optimize-Gaming
-        Optimize-Storage
-        # Télémétrie minimale : réglage du catalogue Confidentialité (présent dans l'interface, absent de la console seule)
-        if (Get-Command Set-Tweaks -ErrorAction SilentlyContinue) { Set-Tweaks -Ids @('tel_win') }
-    } finally { $Script:AssumeDefaults = $false }
-    $Script:RebootNeeded = $true
-    Write-Log "=== RÉGLAGES RECOMMANDÉS APPLIQUÉS ===" 'OK'
-}
-
 # ---------------------------------------------------------------- Explorateur et confidentialité (réversibles)
 function Optimize-Explorer {
     Write-Log "=== Explorateur Windows : confort et rapidité ==="
@@ -1531,7 +1513,7 @@ function Show-Menu {
     Write-Host "   GAMING" -ForegroundColor Magenta
     Write-Host "    3) Profil Gaming (HAGS, Mode Jeu, capture préservée, VRR, souris)"
     Write-Host "    H) HAGS seule : activer / désactiver la planification GPU matérielle"
-    Write-Host "    4) Plan d'alimentation Performance pour PC fixe de jeu (CPU, PCIe/NVMe, USB, Wi-Fi)"
+    Write-Host "    4) Plan d'alimentation Performance pour PC fixe de jeu (CPU sur secteur)"
     Write-Host ""
     Write-Host "   RÉSEAU" -ForegroundColor Magenta
     Write-Host "    6) Cartes réseau Wi-Fi 6/7 et Ethernet (énergie, modes, itinérance)"
@@ -1544,7 +1526,6 @@ function Show-Menu {
     Write-Host "   16) Confidentialité : publicités, suggestions, résultats Bing dans la recherche"
     Write-Host "   14) Échelle d'affichage selon le PPI réel de l'écran (OLED/HDR)"
     Write-Host ""
-    Write-Host "   12) RÉGLAGES RECOMMANDÉS (2, 3, 8 et télémétrie minimale)" -ForegroundColor Green
     Write-Host "    R) ANNULER toutes les modifications (état d'origine)" -ForegroundColor Yellow
     Write-Host "    L) Dossier des logs     S) Redémarrer le PC     0) Quitter" -ForegroundColor Yellow
     Write-Host ""
@@ -1572,12 +1553,11 @@ do {
         '2'  { Show-Header "Point de restauration"; New-RestorePoint; Wait-Key }
         '3'  { Show-Header "Profil Gaming"; Optimize-Gaming; Wait-Key }
         '4'  { Show-Header "Plan d'alimentation"; Optimize-Power; Wait-Key }
-        'H'  { Show-Header "Planification GPU matérielle (HAGS)"; if (Confirm-Action "Activer HAGS ? (Non = la désactiver)" $true) { Set-Hags -Mode on } else { Set-Hags -Mode off }; Wait-Key }
+        'H'  { Show-Header "Planification GPU matérielle (HAGS)"; switch (Read-Host "1 activer, 2 désactiver, Entrée annuler") { '1' { Set-Hags -Mode on } '2' { Set-Hags -Mode off } }; Wait-Key }
         '6'  { Show-Header "Réseau"; Optimize-Network; Wait-Key }
         '7'  { Show-Header "DNS chiffré"; Select-DnsPreset; Wait-Key }
         '8'  { Show-Header "Disque SSD et démarrage"; Optimize-Storage; Wait-Key }
         '11' { Show-Header "Protection OLED"; Set-OledCare; Wait-Key }
-        '12' { Show-Header "Réglages recommandés"; if (Confirm-Action "Appliquer les réglages recommandés (point de restauration inclus) ?" $true) { Invoke-FullProfile }; Wait-Key }
         '13' { Show-State; Wait-Key }
         '14' { Show-Header "Échelle d'affichage (PPI)"; Set-DisplayScaling; Wait-Key }
         '15' { Show-Header "Explorateur Windows"; Optimize-Explorer; Wait-Key }
